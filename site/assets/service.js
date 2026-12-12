@@ -321,6 +321,8 @@
     // never needs the site-wide history file.
     summary = Object.assign({}, summary, { t: App.timelineOf(data.units) });
 
+    // A search result links here with the name of the check to show.
+    $("query").value = App.params.get("q") || "";
     $("version").addEventListener("change", (e) => setState({ idx: App.tagIndex.get(e.target.value) }));
     $("base").addEventListener("change", (e) =>
       setState({ base: e.target.value === "" ? null : App.tagIndex.get(e.target.value) }));

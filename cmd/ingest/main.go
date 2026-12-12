@@ -11,6 +11,7 @@
 //	data/summary.json           per-service pass/fail/skipped change points
 //	data/services/<slug>.json   per-service checks with outcome change points
 //	data/details/<slug>.json    failure details and per-operation step counts
+//	data/search/<n>.json        names of all current checks, for the site search
 //
 // Only the standard library is used.
 package main
@@ -24,6 +25,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"hash/fnv"
 	"io"
 	"io/fs"
 	"net/http"
@@ -52,6 +54,10 @@ const (
 	// A release whose score asset is not attached yet is waited for this long
 	// before it is given up on, so that a slow upload is not skipped for good.
 	assetGrace = 6 * time.Hour
+
+	// The search index is split so that a release which adds checks to a few
+	// services only changes a few of the files a browser has already stored.
+	searchShards = 16
 
 	maxDetailSteps      = 60
 	maxDetailValueChars = 600
@@ -228,6 +234,21 @@ type indexService struct {
 type indexDoc struct {
 	Schema   int            `json:"schema"`
 	Services []indexService `json:"services"`
+	// Search holds the content hash of each search shard, in order.
+	Search []string `json:"search"`
+}
+
+// searchDoc lists checks as [name, service slug, more service slugs...].
+// Outcomes are left out on purpose: they change with almost every release,
+// and the names do not.
+type searchDoc struct {
+	Units [][]string `json:"units"`
+}
+
+func searchShard(slug string) int {
+	h := fnv.New32a()
+	h.Write([]byte(slug))
+	return int(h.Sum32() % searchShards)
 }
 
 type unitOut struct {
@@ -516,11 +537,19 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		}
 		details[sid] = &detailDoc{Ops: ops, D: map[string]*Detail{}}
 	}
+	search := make([]searchDoc, searchShards)
+	for i := range search {
+		search[i].Units = [][]string{}
+	}
 	for _, id := range ids {
 		unit := state.Units[id]
 		out := unitOut{ID: id, K: unit.Kind, T: unit.T, S: make([]string, len(unit.Services))}
 		for i, sid := range unit.Services {
 			out.S[i] = state.Slugs[sid]
+		}
+		if unit.lastCode() != absent && len(out.S) > 0 {
+			shard := &search[searchShard(out.S[0])]
+			shard.Units = append(shard.Units, append([]string{id}, out.S...))
 		}
 		for _, sid := range unit.Services {
 			services[sid].Units = append(services[sid].Units, out)
@@ -567,6 +596,19 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		if err := removeStale(filepath.Join(dataDir, dir), wanted); err != nil {
 			return err
 		}
+	}
+	shardNames := map[string]bool{}
+	for i := range search {
+		name := fmt.Sprintf("%d.json", i)
+		shardNames[name] = true
+		hash, err := writeJSON(filepath.Join(dataDir, "search", name), search[i])
+		if err != nil {
+			return err
+		}
+		index.Search = append(index.Search, hash)
+	}
+	if err := removeStale(filepath.Join(dataDir, "search"), shardNames); err != nil {
+		return err
 	}
 	if _, err := writeJSON(filepath.Join(dataDir, "summary.json"), summary); err != nil {
 		return err
@@ -1138,7 +1180,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json"} {
+	for _, name := range []string{"versions.json", "index.json", "search/0.json"} {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}

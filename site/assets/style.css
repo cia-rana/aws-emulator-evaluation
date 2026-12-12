@@ -176,6 +176,17 @@ pre {
   text-decoration-thickness: 2px;
 }
 
+.site-search {
+  display: flex;
+  gap: 0.4rem;
+  font-size: 0.875rem;
+}
+
+.site-search input {
+  width: 11rem;
+  max-width: 100%;
+}
+
 .prefs {
   display: flex;
   flex-wrap: wrap;

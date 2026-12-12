@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light dark">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>AWS Emulator Evaluation</title>
   <!-- Requested together, straight from the head, so nothing waits on anything else. -->
@@ -29,6 +29,12 @@
           <li><a href="diff.html" aria-current="page" data-i18n="nav.compare">Compare versions</a></li>
         </ul>
       </nav>
+      <form class="site-search" role="search" action="search.html" method="get">
+        <label class="sr-only" for="site-search" data-i18n="search.label">Search checks</label>
+        <input id="site-search" name="q" type="search" autocomplete="off" required minlength="2"
+          data-i18n-placeholder="search.placeholder" placeholder="Search checks">
+        <button type="submit" data-i18n="search.submit">Search</button>
+      </form>
       <div class="prefs">
         <label><span data-i18n="pref.lang">Language</span>
           <select id="lang">

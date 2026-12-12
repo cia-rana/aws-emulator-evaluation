@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>AWS Emulator Evaluation</title>
+  <!-- Requested together, straight from the head, so nothing waits on anything else. -->
+  <link rel="preload" href="assets/style.css" as="style">
+  <link rel="preload" href="assets/i18n.js" as="script">
+  <link rel="preload" href="assets/common.js" as="script">
+  <link rel="preload" href="assets/search.js" as="script">
+  <script src="assets/boot.js"></script>
+  <link rel="stylesheet" href="assets/style.css">
+  <script defer src="assets/i18n.js"></script>
+  <script defer src="assets/common.js"></script>
+  <script defer src="assets/search.js"></script>
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Skip to main content</a>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="./" data-i18n="site.title">AWS Emulator Evaluation</a>
+      <nav aria-label="Main" data-i18n-aria-label="nav.main">
+        <ul>
+          <li><a href="./" data-i18n="nav.overview">Overview</a></li>
+          <li><a href="diff.html" data-i18n="nav.compare">Compare versions</a></li>
+        </ul>
+      </nav>
+      <form class="site-search" role="search" action="search.html" method="get">
+        <label class="sr-only" for="site-search" data-i18n="search.label">Search checks</label>
+        <input id="site-search" name="q" type="search" autocomplete="off" required minlength="2"
+          data-i18n-placeholder="search.placeholder" placeholder="Search checks">
+        <button type="submit" data-i18n="search.submit">Search</button>
+      </form>
+      <div class="prefs">
+        <label><span data-i18n="pref.lang">Language</span>
+          <select id="lang">
+            <option value="en" lang="en">English</option>
+            <option value="ja" lang="ja">日本語</option>
+          </select>
+        </label>
+        <label><span data-i18n="pref.theme">Theme</span>
+          <select id="theme">
+            <option value="auto" data-i18n="theme.auto">Auto</option>
+            <option value="light" data-i18n="theme.light">Light</option>
+            <option value="dark" data-i18n="theme.dark">Dark</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <h1 data-i18n="search.h1">Search checks</h1>
+    <p class="lede" data-i18n="search.lede"></p>
+    <p id="loading" class="muted" data-i18n="loading">Loading…</p>
+    <noscript><p class="notice">This page needs JavaScript to show the evaluation data. / 評価データの表示には JavaScript が必要です。</p></noscript>
+
+    <section data-app aria-labelledby="h-services">
+      <h2 id="h-services" data-i18n="search.services">Services</h2>
+      <div id="services"></div>
+    </section>
+
+    <section data-app aria-labelledby="h-checks">
+      <h2 id="h-checks" data-i18n="search.checks">Checks</h2>
+      <p id="status" class="muted" role="status"></p>
+      <div id="checks"></div>
+    </section>
+  </main>
+
+  <div id="live" class="sr-only" role="status" aria-live="polite"></div>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><span data-i18n="footer.source">Scores come from the release assets of</span>
+        <a href="https://github.com/aws/aws-emulator">aws/aws-emulator</a>.
+        <span data-i18n="footer.unofficial">This is an unofficial site.</span>
+        <span id="generated"></span></p>
+    </div>
+  </footer>
+
+</body>
+</html>

@@ -157,9 +157,29 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 	eq(t, got, want)
 
 	var names []string
-	for name := range got {
-		names = append(names, name)
+	shards := 0
+	found := map[string][]string{}
+	for name, content := range got {
+		if !strings.HasPrefix(name, "search/") {
+			names = append(names, name)
+			continue
+		}
+		shards++
+		var doc searchDoc
+		if err := json.Unmarshal([]byte(content), &doc); err != nil {
+			t.Fatal(err)
+		}
+		for _, unit := range doc.Units {
+			found[unit[0]] = unit[1:]
+		}
 	}
+	// The search index names every check of the latest version once, with its
+	// services; "w" was removed in v3 and must not be found.
+	eq(t, shards, searchShards)
+	eq(t, found, map[string][]string{
+		"a": {"dynamodb"}, "b": {"dynamodb"}, "c": {"dynamodb", "s3"},
+		"gone": {"s3"}, "new": {"s3"},
+	})
 	sort.Strings(names)
 	eq(t, names, []string{"details/dynamodb.json", "details/s3.json", "index.json",
 		"services/dynamodb.json", "services/s3.json", "summary.json", "versions.json"})

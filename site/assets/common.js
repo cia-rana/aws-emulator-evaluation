@@ -153,6 +153,7 @@
     App.versions = versions.versions;
     // Each service has its latest totals (p, f, s); `t` is added by loadTimelines.
     App.services = index.services;
+    App.searchHashes = index.search || [];
     App.tagIndex = new Map(App.versions.map((v, i) => [v.tag, i]));
     App.latest = App.versions.length - 1;
     const footer = document.getElementById("generated");
@@ -291,6 +292,18 @@
     }
     return pending.get(id);
   }
+
+  /** Names of all current checks as [[name, slug, ...]]; fetched on the first search. */
+  App.loadSearch = function () {
+    if (!pending.has("search")) {
+      const promise = Promise.all(App.searchHashes.map((hash, i) =>
+        getHashed("data/search/" + i + ".json", hash))).then((docs) => docs.flatMap((doc) => doc.units)
+          .sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0)));
+      promise.catch(() => pending.delete("search"));
+      pending.set("search", promise);
+    }
+    return pending.get("search");
+  };
 
   /** Checks of a service with their outcome change points. */
   App.loadService = (slug) => loadHashed("services", "h", slug);
