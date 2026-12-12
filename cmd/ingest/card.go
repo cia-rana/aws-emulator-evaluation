@@ -182,7 +182,7 @@ type arc struct {
 // the stripes are three times the pages' size, as the card's ring is.
 func ring(img *image.RGBA, cx, cy, outer, inner int, arcs []arc) {
 	const sub = 4 // samples per pixel and axis
-	const period, stripe = 18, 6
+	const period, stripe = 18.0, 6.0
 	for y := cy - outer; y < cy+outer; y++ {
 		for x := cx - outer; x < cx+outer; x++ {
 			var r, g, b, n int
@@ -198,12 +198,15 @@ func ring(img *image.RGBA, cx, cy, outer, inner int, arcs []arc) {
 					if angle < 0 {
 						angle += 36000
 					}
+					// Stripes rising to the right, as on the pages, placed so that
+					// one of them touches the inner circle on its upper left.
+					u := math.Mod(dx+dy+float64(inner)*math.Sqrt2+1000*period, period)
 					for _, a := range arcs {
 						if angle < float64(a.from) || angle >= float64(a.to) {
 							continue
 						}
 						c := a.c
-						if a.hatched && ((x+y)%period+period)%period >= period-stripe {
+						if a.hatched && u >= period-stripe {
 							c = cardHatch
 						}
 						r, g, b, n = r+int(c.R), g+int(c.G), b+int(c.B), n+1
