@@ -117,29 +117,38 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 	// The bar: passed, failed, skipped, with a gap between the parts.
 	const barY, barH, gap = 470, 36, 4
 	barW := cardW - 2*left
-	x := left
 	parts := []struct {
 		n int
 		c color.Color
 	}{{v.P, cardPass}, {v.F, cardFail}, {v.S, cardSkip}}
+	// A part is at least as wide as the rounding of the bar's ends, so that
+	// a very small one at an end is rounded too and not cut away. What the
+	// small parts gain, the widest one gives up.
+	const minW = 10 + gap
+	widths := make([]int, len(parts))
+	widest, sum := 0, 0
 	for i, p := range parts {
 		if p.n == 0 || total == 0 {
 			continue
 		}
-		w := barW * p.n / total
-		if w < 6 {
-			w = 6
+		widths[i] = max(barW*p.n/total, minW)
+		sum += widths[i]
+		if widths[i] > widths[widest] {
+			widest = i
 		}
-		end := x + w
-		if i == len(parts)-1 || end > left+barW {
-			end = left + barW
+	}
+	widths[widest] += barW - sum
+	x := left
+	for i, p := range parts {
+		if widths[i] == 0 {
+			continue
 		}
-		rect := image.Rect(x, barY, end-gap, barY+barH)
+		rect := image.Rect(x, barY, x+widths[i]-gap, barY+barH)
 		draw.Draw(img, rect, image.NewUniform(p.c), image.Point{}, draw.Src)
 		if i == 1 {
 			hatch(img, rect)
 		}
-		x = end
+		x += widths[i]
 	}
 
 	roundCorners(img, image.Rect(left, barY, left+barW-gap, barY+barH), 8)
