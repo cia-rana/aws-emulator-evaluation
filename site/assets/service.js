@@ -12,7 +12,7 @@
   let base = null;
   let announceTimer = null;
   const opsSort = { key: "failed", dir: "desc" };
-  let opsOpen = false;
+  let opsOpen = true;
   // Filter values are remembered separately for the plain and the comparison view.
   const modeValue = { plain: "all", diff: "changed" };
 
@@ -328,6 +328,8 @@
 
     // A search result links here with the name of the check to show.
     $("query").value = App.params.get("q") || "";
+    // The list is long, so it starts closed, unless a check was asked for.
+    $("units-details").open = $("query").value !== "";
     $("version").addEventListener("change", (e) => setState({ idx: App.tagIndex.get(e.target.value) }));
     $("base").addEventListener("change", (e) =>
       setState({ base: e.target.value === "" ? null : App.tagIndex.get(e.target.value) }));

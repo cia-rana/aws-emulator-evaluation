@@ -29,6 +29,9 @@
     document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
       node.placeholder = App.t(node.dataset.i18nPlaceholder);
     });
+    document.querySelectorAll("[data-i18n-title]").forEach((node) => {
+      node.title = App.t(node.dataset.i18nTitle);
+    });
     document.querySelectorAll("[data-i18n-aria-label]").forEach((node) => {
       node.setAttribute("aria-label", App.t(node.dataset.i18nAriaLabel));
     });

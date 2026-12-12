@@ -266,6 +266,14 @@ button:hover {
   background: var(--surface);
 }
 
+.icon-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 2.25rem;
+  padding: 0.25rem;
+}
+
 /* ---------------------------------------------------------------- layout */
 
 main {
