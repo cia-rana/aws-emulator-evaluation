@@ -405,26 +405,6 @@ section {
   font-variant-numeric: tabular-nums;
 }
 
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  margin: 0.25rem 0 0.5rem;
-  padding: 0;
-  list-style: none;
-}
-
-.chips li {
-  padding: 0.15rem 0.65rem;
-  border: 1px solid var(--border);
-  border-radius: 999px;
-  font-variant-numeric: tabular-nums;
-}
-
-.chips strong {
-  margin-left: 0.35rem;
-}
-
 /* ---------------------------------------------------------------- status marks */
 
 .badge {

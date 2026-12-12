@@ -55,27 +55,6 @@
     bar.classList.add("bar-large");
     overall.append(bar, el("ul", { class: "legend" },
       ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))));
-
-    const since = $("since");
-    since.textContent = "";
-    if (idx === 0) {
-      since.append(el("p", { class: "muted", text: App.t("since.first") }));
-      return;
-    }
-    const prev = App.versions[idx - 1].tag;
-    const names = ["fixed", "regressed", "added", "removed"];
-    if (v.ch.every((n) => n === 0)) {
-      since.append(el("p", { class: "muted", text: App.t("since.none", { tag: prev }) }));
-      return;
-    }
-    since.append(
-      el("h3", { text: App.t("since.h3", { tag: prev }) }),
-      el("ul", { class: "chips" },
-        ...names.map((name, i) =>
-          el("li", {}, App.t("change." + name), el("strong", { text: App.num(v.ch[i]) })))),
-      el("p", {}, el("a", { href: App.href("diff.html", { from: prev, to: v.tag }),
-        text: App.t("since.link") }))
-    );
   }
 
   function renderTrend() {
