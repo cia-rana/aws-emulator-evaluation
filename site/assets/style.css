@@ -377,22 +377,21 @@ section {
   list-style: none;
 }
 
-.share a,
-.share-copy {
+.share-button {
   display: inline-flex;
   align-items: center;
-  min-height: 2rem;
-  padding: 0.15rem 0.7rem;
+  justify-content: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  min-height: 0;
+  padding: 0;
   color: var(--text);
   background: var(--bg);
   border: 1px solid var(--muted);
   border-radius: 999px;
-  font-size: 0.875rem;
-  text-decoration: none;
 }
 
-.share a:hover,
-.share-copy:hover {
+.share-button:hover {
   background: var(--surface);
 }
 

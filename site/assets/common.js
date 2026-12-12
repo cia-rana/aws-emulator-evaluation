@@ -810,14 +810,40 @@
   // Share links are plain links to each service's share page, built from the
   // address of the page as it is at that moment. No script of theirs is
   // loaded, so nothing is sent to them unless a link is followed.
+  // Brand marks from Simple Icons (CC0), drawn in the text colour.
   const SHARE = [
-    ["X", (url, title) => "https://x.com/intent/post?url=" + url + "&text=" + title],
-    ["Facebook", (url) => "https://www.facebook.com/sharer/sharer.php?u=" + url],
-    ["LinkedIn", (url) => "https://www.linkedin.com/sharing/share-offsite/?url=" + url],
-    ["Bluesky", (url, title) => "https://bsky.app/intent/compose?text=" + title + "%20" + url],
-    ["Hatena", (url, title) => "https://b.hatena.ne.jp/entry/panel/?url=" + url + "&btitle=" + title],
-    ["LINE", (url) => "https://social-plugins.line.me/lineit/share?url=" + url],
+    ["X", (url, title) => "https://x.com/intent/post?url=" + url + "&text=" + title,
+      "M18.901 1.153h3.68l-8.04 9.19L24 22.846h-7.406l-5.8-7.584-6.638 7.584H.474l8.6-9.83L0 1.154h7.594l5.243 6.932ZM17.61 20.644h2.039L6.486 3.24H4.298Z"],
+    ["Facebook", (url) => "https://www.facebook.com/sharer/sharer.php?u=" + url,
+      "M9.101 23.691v-7.98H6.627v-3.667h2.474v-1.58c0-4.085 1.848-5.978 5.858-5.978.401 0 .955.042 1.468.103a8.68 8.68 0 0 1 1.141.195v3.325a8.623 8.623 0 0 0-.653-.036 26.805 26.805 0 0 0-.733-.009c-.707 0-1.259.096-1.675.309a1.686 1.686 0 0 0-.679.622c-.258.42-.374.995-.374 1.752v1.297h3.919l-.386 2.103-.287 1.564h-3.246v8.245C19.396 23.238 24 18.179 24 12.044c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.628 3.874 10.35 9.101 11.647Z"],
+    ["LinkedIn", (url) => "https://www.linkedin.com/sharing/share-offsite/?url=" + url,
+      "M20.447 20.452h-3.554v-5.569c0-1.328-.027-3.037-1.852-3.037-1.853 0-2.136 1.445-2.136 2.939v5.667H9.351V9h3.414v1.561h.046c.477-.9 1.637-1.85 3.37-1.85 3.601 0 4.267 2.37 4.267 5.455v6.286zM5.337 7.433c-1.144 0-2.063-.926-2.063-2.065 0-1.138.92-2.063 2.063-2.063 1.14 0 2.064.925 2.064 2.063 0 1.139-.925 2.065-2.064 2.065zm1.782 13.019H3.555V9h3.564v11.452zM22.225 0H1.771C.792 0 0 .774 0 1.729v20.542C0 23.227.792 24 1.771 24h20.451C23.2 24 24 23.227 24 22.271V1.729C24 .774 23.2 0 22.222 0h.003z"],
+    ["Bluesky", (url, title) => "https://bsky.app/intent/compose?text=" + title + "%20" + url,
+      "M12 10.8c-1.087-2.114-4.046-6.053-6.798-7.995C2.566.944 1.561 1.266.902 1.565.139 1.908 0 3.08 0 3.768c0 .69.378 5.65.624 6.479.815 2.736 3.713 3.66 6.383 3.364.136-.02.275-.039.415-.056-.138.022-.276.04-.415.056-3.912.58-7.387 2.005-2.83 7.078 5.013 5.19 6.87-1.113 7.823-4.308.953 3.195 2.05 9.271 7.733 4.308 4.267-4.308 1.172-6.498-2.74-7.078a8.741 8.741 0 0 1-.415-.056c.14.017.279.036.415.056 2.67.297 5.568-.628 6.383-3.364.246-.828.624-5.79.624-6.478 0-.69-.139-1.861-.902-2.206-.659-.298-1.664-.62-4.3 1.24C16.046 4.748 13.087 8.687 12 10.8Z"],
+    ["Hatena Bookmark", (url, title) => "https://b.hatena.ne.jp/entry/panel/?url=" + url + "&btitle=" + title,
+      "M20.47 0C22.42 0 24 1.58 24 3.53v16.94c0 1.95-1.58 3.53-3.53 3.53H3.53C1.58 24 0 22.42 0 20.47V3.53C0 1.58 1.58 0 3.53 0h16.94zm-3.705 14.47c-.78 0-1.41.63-1.41 1.41s.63 1.414 1.41 1.414 1.41-.634 1.41-1.414-.63-1.41-1.41-1.41zM8.61 17.247c1.2 0 2.056-.042 2.58-.12.526-.084.976-.222 1.32-.412.45-.232.78-.564 1.02-.99s.36-.915.36-1.48c0-.78-.21-1.403-.63-1.87-.42-.48-.99-.734-1.74-.794.66-.18 1.156-.45 1.456-.81.315-.344.465-.824.465-1.424 0-.48-.103-.885-.3-1.26-.21-.36-.493-.645-.883-.87-.345-.195-.735-.315-1.215-.405-.464-.074-1.29-.12-2.474-.12H5.654v10.486H8.61zm.736-4.185c.705 0 1.185.088 1.44.262.27.18.39.495.39.93 0 .405-.135.69-.42.855-.27.18-.765.254-1.44.254H8.31v-2.297h1.05zm8.656.706v-7.06h-2.46v7.06H18zM8.925 9.08c.71 0 1.185.08 1.432.24.245.16.367.435.367.83 0 .38-.13.646-.39.804-.265.154-.747.232-1.452.232h-.57V9.08h.615z"],
+    ["LINE", (url) => "https://social-plugins.line.me/lineit/share?url=" + url,
+      "M19.365 9.863c.349 0 .63.285.63.631 0 .345-.281.63-.63.63H17.61v1.125h1.755c.349 0 .63.283.63.63 0 .344-.281.629-.63.629h-2.386c-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63h2.386c.346 0 .627.285.627.63 0 .349-.281.63-.63.63H17.61v1.125h1.755zm-3.855 3.016c0 .27-.174.51-.432.596-.064.021-.133.031-.199.031-.211 0-.391-.09-.51-.25l-2.443-3.317v2.94c0 .344-.279.629-.631.629-.346 0-.626-.285-.626-.629V8.108c0-.27.173-.51.43-.595.06-.023.136-.033.194-.033.195 0 .375.104.495.254l2.462 3.33V8.108c0-.345.282-.63.63-.63.345 0 .63.285.63.63v4.771zm-5.741 0c0 .344-.282.629-.631.629-.345 0-.627-.285-.627-.629V8.108c0-.345.282-.63.63-.63.346 0 .628.285.628.63v4.771zm-2.466.629H4.917c-.345 0-.63-.285-.63-.629V8.108c0-.345.285-.63.63-.63.348 0 .63.285.63.63v4.141h1.756c.348 0 .629.283.629.63 0 .344-.282.629-.629.629M24 10.314C24 4.943 18.615.572 12 .572S0 4.943 0 10.314c0 4.811 4.27 8.842 10.035 9.608.391.082.923.258 1.058.59.12.301.079.766.038 1.08l-.164 1.02c-.045.301-.24 1.186 1.049.645 1.291-.539 6.916-4.078 9.436-6.975C23.176 14.393 24 12.458 24 10.314"],
   ];
+  const ICON_LINK = "M10 13a5 5 0 0 0 7.07 0l3-3a5 5 0 0 0-7.07-7.07l-1.5 1.5M14 11a5 5 0 0 0-7.07 0l-3 3a5 5 0 0 0 7.07 7.07l1.5-1.5";
+  const ICON_CHECK = "M5 12.5l4.5 4.5L19 7.5";
+
+  function icon(path, stroked) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    const attrs = { viewBox: "0 0 24 24", width: "18", height: "18", "aria-hidden": "true", focusable: "false" };
+    if (stroked) {
+      Object.assign(attrs, { fill: "none", stroke: "currentColor", "stroke-width": "2",
+        "stroke-linecap": "round", "stroke-linejoin": "round" });
+    } else {
+      attrs.fill = "currentColor";
+    }
+    for (const [name, value] of Object.entries(attrs)) svg.setAttribute(name, value);
+    const shape = document.createElementNS(ns, "path");
+    shape.setAttribute("d", path);
+    svg.append(shape);
+    return svg;
+  }
 
   function initShare() {
     const host = document.getElementById("share");
@@ -829,9 +855,8 @@
       url.hash = "";
       return url.toString();
     };
-    const label = el("span", { class: "share-label" });
-    const links = SHARE.map(([name, build]) => {
-      const link = el("a", { target: "_blank", rel: "noopener noreferrer", text: name });
+    const shareLink = ([name, build, path]) => {
+      const link = el("a", { class: "share-button", target: "_blank", rel: "noopener noreferrer" }, icon(path));
       const refresh = () => {
         link.href = build(encodeURIComponent(pageUrl()), encodeURIComponent(document.title));
       };
@@ -839,24 +864,41 @@
       for (const type of ["pointerdown", "focus", "mouseenter"]) link.addEventListener(type, refresh);
       refresh();
       return { link, name };
-    });
-    const copy = el("button", { type: "button", class: "share-copy" });
+    };
+    const label = el("span", { class: "share-label" });
+    const links = SHARE.map(shareLink);
+    const copy = el("button", { type: "button", class: "share-button" }, icon(ICON_LINK, true));
     copy.addEventListener("click", async () => {
       try {
         await navigator.clipboard.writeText(pageUrl());
         App.announce(App.t("share.copied"));
-        copy.textContent = App.t("share.copied");
-        setTimeout(() => { copy.textContent = App.t("share.copy"); }, 2000);
+        copy.replaceChildren(icon(ICON_CHECK, true));
+        copy.title = App.t("share.copied");
+        setTimeout(() => {
+          copy.replaceChildren(icon(ICON_LINK, true));
+          copy.title = App.t("share.copy");
+        }, 2000);
       } catch (error) {
         App.announce(App.t("share.copyFailed"));
       }
     });
     host.append(label, el("ul", {}, links.map(({ link }) => el("li", {}, link)), el("li", {}, copy)));
+
+    // X also sits at the top of the page, next to the settings.
+    const prefs = document.querySelector(".prefs");
+    if (prefs) {
+      const top = shareLink(SHARE[0]);
+      links.push(top);
+      prefs.append(top.link);
+    }
+
     App.onRender(() => {
       label.textContent = App.t("share.label");
-      copy.textContent = App.t("share.copy");
+      copy.title = App.t("share.copy");
+      copy.setAttribute("aria-label", App.t("share.copy"));
       for (const { link, name } of links) {
         link.setAttribute("aria-label", App.t("share.on", { name }));
+        link.title = App.t("share.on", { name });
       }
     });
   }
