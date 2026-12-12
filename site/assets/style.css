@@ -276,8 +276,9 @@ button:hover {
 
 /* ---------------------------------------------------------------- layout */
 
-main {
-  padding-top: 1.5rem;
+/* With the class, so that it is not undone by the padding of .wrap. */
+main.wrap {
+  padding-top: 2rem;
   padding-bottom: 3rem;
 }
 
@@ -306,6 +307,11 @@ h3 {
 
 section {
   margin-top: 2.25rem;
+}
+
+/* The first section follows the page title closely. */
+main > section:first-of-type {
+  margin-top: 1.5rem;
 }
 
 .section-head {
@@ -909,7 +915,18 @@ td details {
 }
 
 .head-row-page {
-  margin-bottom: 1rem;
+  margin-bottom: 0;
+}
+
+/* A heading's box is centred on its line, which includes the room below
+   the baseline; its letters sit lower than that centre. Move the button
+   down to where the letters are. */
+.head-row .hint {
+  top: 1.5px;
+}
+
+.head-row-page .hint {
+  top: 2px;
 }
 
 .head-row h1 {
@@ -926,6 +943,9 @@ td details {
 }
 
 .hint-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   width: 1.5rem;
   height: 1.5rem;
   min-height: 0;

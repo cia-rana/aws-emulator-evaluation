@@ -92,7 +92,10 @@
     </section>
 
     <section data-app aria-labelledby="h-services">
-      <h2 id="h-services" data-i18n="services.h2">Services</h2>
+      <div class="head-row">
+        <h2 id="h-services" data-i18n="services.h2">Services</h2>
+        <span id="scope-note" data-hint="services.majorNote" data-hint-label="help.list" hidden></span>
+      </div>
       <div class="controls">
         <label class="field"><span data-i18n="services.filter">Filter services</span>
           <input id="filter" type="search" autocomplete="off" data-i18n-placeholder="services.filter.ph">
@@ -105,7 +108,6 @@
           </select>
         </label>
         <button id="scope" type="button"></button>
-        <span id="scope-note" data-hint="services.majorNote" data-hint-label="help.list" hidden></span>
         <span id="services-count" class="muted"></span>
       </div>
       <div id="services"></div>
