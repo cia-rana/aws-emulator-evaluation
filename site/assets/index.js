@@ -64,11 +64,28 @@
     App.trend($("trend"), points, { selected: idx, onSelect: setVersion });
   }
 
+  // Shown first, so the overview stays short. The choice is this site's own:
+  // services most projects are likely to use.
+  const MAJOR = new Set([
+    "acm", "apigateway", "apigatewayv2", "athena", "bedrockruntime", "cloudformation", "cloudfront",
+    "cloudwatch", "cloudwatchlogs", "cognitoidentityprovider", "dynamodb", "ec2", "ecr", "ecs", "eks",
+    "elasticache", "elasticloadbalancingv2", "eventbridge", "firehose", "glue", "iam", "kinesis", "kms",
+    "lambda", "opensearch", "rds", "redshift", "route53", "s3", "secretsmanager", "sesv2", "sfn",
+    "sns", "sqs", "ssm", "sts",
+  ]);
+  let showAll = false;
+
   function renderServices(rows, announce) {
     const query = $("filter").value.trim().toLowerCase();
     const show = $("show").value;
     const tag = App.versions[idx].tag;
+    // A filter looks through every service, whatever is listed.
+    const majorOnly = !showAll && !query;
+    $("scope").textContent = App.t(showAll ? "services.major" : "services.all", { total: App.num(rows.length) });
+    $("scope-note").hidden = !majorOnly;
+    $("scope-note").textContent = App.t("services.majorNote");
     const visible = rows.filter((row) => {
+      if (majorOnly && !MAJOR.has(row.slug)) return false;
       if (show === "failing" && row.f === 0) return false;
       if (show === "passing" && row.f > 0) return false;
       return !query || row.slug.includes(query) || row.name.toLowerCase().includes(query);
@@ -120,6 +137,12 @@
     $("version").addEventListener("change", (event) => setVersion(App.tagIndex.get(event.target.value)));
     $("filter").addEventListener("input", () => renderServices(serviceRows(), true));
     $("show").addEventListener("change", () => renderServices(serviceRows(), true));
+    showAll = App.params.get("all") === "1";
+    $("scope").addEventListener("click", () => {
+      showAll = !showAll;
+      App.setParams({ all: showAll ? "1" : null });
+      renderServices(serviceRows(), true);
+    });
     App.onRender(() => {
       App.setMeta(App.t("site.title") + ": " + App.t("site.tagline"));
       const rows = serviceRows();

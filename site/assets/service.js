@@ -275,7 +275,7 @@
       more.textContent = App.t("units.more", { n: App.num(Math.min(left, PAGE)) });
     }
     append();
-    target.append(App.scrollable(table, caption), more);
+    target.append(more, App.scrollable(table, caption));
   }
 
   function renderFilters() {
