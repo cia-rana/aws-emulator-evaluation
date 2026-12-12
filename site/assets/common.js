@@ -224,7 +224,7 @@
   // shows; full files never change, so they are fetched once and kept. Long
   // periods are also stored in files of App.historyBlock versions, which
   // take fewer requests when many of the small files would be needed.
-  const history = new Map(); // "s<n>" or "b<n>" -> promise
+  const historyJobs = new Map(); // "s<n>" or "b<n>" -> promise
   const historyReady = new Set(); // numbers of the small files that are covered
   let byNumber = null;
 
@@ -257,15 +257,15 @@
   }
 
   function historyJob(key, path, hash, size, covers) {
-    if (!history.has(key)) {
+    if (!historyJobs.has(key)) {
       const job = getHashed(path, hash).then((doc) => {
         // Skip a small file that a block has covered in the meantime.
         if (covers === null || !historyReady.has(covers)) addHistory(doc, size);
       });
-      job.catch(() => history.delete(key));
-      history.set(key, job);
+      job.catch(() => historyJobs.delete(key));
+      historyJobs.set(key, job);
     }
-    return history.get(key);
+    return historyJobs.get(key);
   }
 
   /** Loads the history covering the versions lo..hi (indexes, in either order). */
@@ -680,6 +680,9 @@
    * points: [{tag, rate (0..1 or null), p, f, s}], one per version.
    */
   App.trend = function (container, points, options) {
+    // Redrawing must not take the keyboard away from the chart.
+    let refocus = container.contains(document.activeElement) &&
+      document.activeElement.tagName.toLowerCase() === "svg";
     container.textContent = "";
     const valid = points.filter((pt) => pt.rate !== null);
     if (valid.length < 2) {
@@ -701,6 +704,7 @@
     const m = { l: 52, r: 62, t: 14, b: 28 };
     let width = 0;
     let selected = options ? options.selected : null;
+    let commit = null; // timer that reports the version chosen with the keyboard
 
     function draw() {
       const W = Math.max(wrap.clientWidth, 280);
@@ -761,6 +765,10 @@
       const markerDot = add(svg, "circle", { class: "dot", r: 5, visibility: "hidden" });
       const select = (i) => {
         const shown = i !== undefined && i !== null && values[i] !== null && values[i] !== undefined;
+        if (shown && options && options.onSelect) {
+          svg.setAttribute("aria-valuenow", i);
+          svg.setAttribute("aria-valuetext", points[i].tag + ", " + App.pct(points[i].rate));
+        }
         marker.setAttribute("visibility", shown ? "visible" : "hidden");
         markerDot.setAttribute("visibility", shown ? "visible" : "hidden");
         if (!shown) return;
@@ -822,11 +830,36 @@
           select(i);
           if (options.onScrub) options.onScrub(i);
         };
+        // The chart is a slider over the versions: once it has the focus,
+        // the arrow keys step through them.
+        svg.setAttribute("role", "slider");
+        svg.setAttribute("tabindex", "0");
+        svg.setAttribute("aria-valuemin", 0);
+        svg.setAttribute("aria-valuemax", n - 1);
+        select(selected);
+        svg.addEventListener("keydown", (event) => {
+          const step = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1,
+            PageDown: -10, PageUp: 10, Home: -n, End: n }[event.key];
+          if (!step || event.altKey || event.ctrlKey || event.metaKey) return;
+          event.preventDefault();
+          let i = Math.min(n - 1, Math.max(0, (selected === null || selected === undefined ? n - 1 : selected) + step));
+          // Skip versions without a rate, in the direction of travel, then back.
+          const dir = step > 0 ? 1 : -1;
+          while (values[i] === null && i + dir >= 0 && i + dir < n) i += dir;
+          while (values[i] === null && i - dir >= 0 && i - dir < n) i -= dir;
+          if (i === selected || values[i] === null) return;
+          selected = i;
+          select(i);
+          if (options.onScrub) options.onScrub(i);
+          clearTimeout(commit);
+          commit = setTimeout(() => options.onSelect(selected), 500);
+        });
         svg.addEventListener("pointerdown", (event) => {
           if (event.button !== 0) return;
           dragging = true;
           svg.setPointerCapture(event.pointerId);
           event.preventDefault();
+          svg.focus({ preventScroll: true });
           scrub(event);
         });
         svg.addEventListener("pointermove", (event) => {
@@ -840,8 +873,11 @@
         svg.addEventListener("pointerup", finish);
         svg.addEventListener("pointercancel", finish);
       }
+      refocus = refocus || wrap.contains(document.activeElement);
       wrap.textContent = "";
       wrap.append(svg, tip);
+      if (refocus) svg.focus({ preventScroll: true });
+      refocus = false;
     }
 
     draw();
