@@ -1043,6 +1043,9 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	if index.HistoryBig == nil {
 		index.HistoryBig = []string{}
 	}
+	if err := writeCard(filepath.Join(dataDir, "card.png"), versions, len(timelines)); err != nil {
+		return err
+	}
 	if _, err := writeJSON(filepath.Join(dataDir, "summary.json"), summary); err != nil {
 		return err
 	}
@@ -1689,7 +1692,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "steps", "history/0.json", "base"} {
+	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base"} {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}

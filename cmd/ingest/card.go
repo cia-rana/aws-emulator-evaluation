@@ -1,0 +1,137 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"image"
+	"image/color"
+	"image/draw"
+	"image/png"
+	"os"
+
+	"golang.org/x/image/font"
+	"golang.org/x/image/font/gofont/gobold"
+	"golang.org/x/image/font/gofont/goregular"
+	"golang.org/x/image/font/opentype"
+	"golang.org/x/image/math/fixed"
+)
+
+// The picture that social networks show beside a link to the site: the
+// latest version's pass rate, as a figure and as a bar. Their crawlers do
+// not run scripts, so it is drawn here and not by the pages.
+const (
+	cardW = 1200
+	cardH = 630
+)
+
+var (
+	cardBg    = color.RGBA{0x19, 0x19, 0x19, 0xff}
+	cardText  = color.RGBA{0xef, 0xef, 0xef, 0xff}
+	cardMuted = color.RGBA{0xb0, 0xb0, 0xb0, 0xff}
+	cardPass  = color.RGBA{0x33, 0x8c, 0xed, 0xff}
+	cardFail  = color.RGBA{0xe7, 0x66, 0x24, 0xff}
+	cardSkip  = color.RGBA{0x7b, 0x82, 0x8a, 0xff}
+)
+
+func cardFace(ttf []byte, size float64) (font.Face, error) {
+	f, err := opentype.Parse(ttf)
+	if err != nil {
+		return nil, err
+	}
+	return opentype.NewFace(f, &opentype.FaceOptions{Size: size, DPI: 72, Hinting: font.HintingFull})
+}
+
+// thousands writes n with commas: 58463 -> "58,463".
+func thousands(n int) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "," + s[i:]
+	}
+	return s
+}
+
+// cardPNG draws the card for one version.
+func cardPNG(v versionOut, services int) ([]byte, error) {
+	img := image.NewRGBA(image.Rect(0, 0, cardW, cardH))
+	draw.Draw(img, img.Bounds(), image.NewUniform(cardBg), image.Point{}, draw.Src)
+
+	text := func(ttf []byte, size float64, c color.Color, x, y int, s string) (int, error) {
+		face, err := cardFace(ttf, size)
+		if err != nil {
+			return 0, err
+		}
+		defer face.Close()
+		d := font.Drawer{Dst: img, Src: image.NewUniform(c), Face: face, Dot: fixed.P(x, y)}
+		d.DrawString(s)
+		return d.Dot.X.Round(), nil
+	}
+
+	const left = 80
+	total := v.P + v.F + v.S
+	rate := "–"
+	if total > 0 {
+		// Cut, not rounded, as on the pages.
+		rate = fmt.Sprintf("%.1f%%", float64(v.P*1000/total)/10)
+	}
+	steps := []struct {
+		ttf  []byte
+		size float64
+		c    color.Color
+		x, y int
+		s    string
+	}{
+		{gobold.TTF, 44, cardText, left, 120, "AWS Emulator Evaluation"},
+		{goregular.TTF, 30, cardMuted, left, 172, "Support status of every AWS service"},
+		{gobold.TTF, 170, cardText, left - 6, 372, rate},
+		{goregular.TTF, 34, cardMuted, left, 430, fmt.Sprintf("%s of %s checks pass", thousands(v.P), thousands(total))},
+		{goregular.TTF, 28, cardMuted, left, 572, fmt.Sprintf("%s  ·  %s services", v.Tag, thousands(services))},
+	}
+	for _, s := range steps {
+		if _, err := text(s.ttf, s.size, s.c, s.x, s.y, s.s); err != nil {
+			return nil, err
+		}
+	}
+
+	// The bar: passed, failed, skipped, with a gap between the parts.
+	const barY, barH, gap = 470, 36, 4
+	barW := cardW - 2*left
+	x := left
+	parts := []struct {
+		n int
+		c color.Color
+	}{{v.P, cardPass}, {v.F, cardFail}, {v.S, cardSkip}}
+	for i, p := range parts {
+		if p.n == 0 || total == 0 {
+			continue
+		}
+		w := barW * p.n / total
+		if w < 6 {
+			w = 6
+		}
+		end := x + w
+		if i == len(parts)-1 || end > left+barW {
+			end = left + barW
+		}
+		draw.Draw(img, image.Rect(x, barY, end-gap, barY+barH), image.NewUniform(p.c), image.Point{}, draw.Src)
+		x = end
+	}
+
+	var buf bytes.Buffer
+	enc := png.Encoder{CompressionLevel: png.BestCompression}
+	if err := enc.Encode(&buf, img); err != nil {
+		return nil, err
+	}
+	return buf.Bytes(), nil
+}
+
+// writeCard writes the card of the latest version.
+func writeCard(path string, versions []versionOut, services int) error {
+	if len(versions) == 0 {
+		return nil
+	}
+	data, err := cardPNG(versions[len(versions)-1], services)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, data, 0o644)
+}
