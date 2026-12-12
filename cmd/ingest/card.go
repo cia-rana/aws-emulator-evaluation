@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	_ "embed"
 	"fmt"
 	"image"
 	"image/color"
@@ -10,8 +11,6 @@ import (
 	"os"
 
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
@@ -22,6 +21,15 @@ import (
 const (
 	cardW = 1200
 	cardH = 630
+)
+
+// The card is set in Inter (SIL Open Font License, see fonts/LICENSE.txt).
+// The fonts are only used to draw the picture; the site does not serve them.
+var (
+	//go:embed fonts/Inter-ExtraBold.ttf
+	cardBold []byte
+	//go:embed fonts/Inter-Regular.ttf
+	cardRegular []byte
 )
 
 var (
@@ -53,7 +61,7 @@ func thousands(n int) string {
 
 // cardPNG draws the card for one version.
 func cardPNG(v versionOut, services int) ([]byte, error) {
-	return cardWith(v, services, gobold.TTF, goregular.TTF)
+	return cardWith(v, services, cardBold, cardRegular)
 }
 
 // cardWith draws the card with the given fonts, for headings and for the rest.
@@ -74,10 +82,19 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 
 	const left = 80
 	total := v.P + v.F + v.S
-	rate := "–"
+	// The rate, cut and not rounded, as on the pages: the whole part large,
+	// the decimals smaller on the same baseline.
+	whole, decimals := "–", ""
 	if total > 0 {
-		// Cut, not rounded, as on the pages.
-		rate = fmt.Sprintf("%.1f%%", float64(v.P*1000/total)/10)
+		r := v.P * 100000 / total
+		whole, decimals = fmt.Sprint(r/1000), fmt.Sprintf(".%03d%%", r%1000)
+	}
+	end, err := text(bold, 170, cardText, left-6, 372, whole)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := text(bold, 102, cardText, end+4, 372, decimals); err != nil {
+		return nil, err
 	}
 	steps := []struct {
 		ttf  []byte
@@ -88,7 +105,6 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 	}{
 		{bold, 44, cardText, left, 120, "AWS Emulator Evaluation"},
 		{regular, 30, cardMuted, left, 172, "Support status of every AWS service"},
-		{bold, 170, cardText, left - 6, 372, rate},
 		{regular, 34, cardMuted, left, 430, fmt.Sprintf("%s of %s checks pass", thousands(v.P), thousands(total))},
 		{regular, 28, cardMuted, left, 572, fmt.Sprintf("%s  ·  %s services", v.Tag, thousands(services))},
 	}

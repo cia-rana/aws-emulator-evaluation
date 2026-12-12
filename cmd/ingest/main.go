@@ -1704,6 +1704,14 @@ func run() error {
 		}
 	}
 
+	if !changed && statErr == nil && len(state.Versions) > 0 {
+		// Nothing new to ingest, but the card's design may have changed.
+		versions, timelines := derive(state)
+		if err := writeCard(filepath.Join(*dataDir, "card.png"), versions, len(timelines)); err != nil {
+			return err
+		}
+	}
+
 	if *sitemap != "" {
 		if err := writeSitemap(*sitemap, *siteURL, state); err != nil {
 			return err
