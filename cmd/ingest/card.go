@@ -8,6 +8,7 @@ import (
 	"image/color"
 	"image/draw"
 	"image/png"
+	"math"
 	"os"
 
 	"golang.org/x/image/font"
@@ -16,11 +17,15 @@ import (
 )
 
 // The picture that social networks show beside a link to the site: the
-// latest version's pass rate, as a figure and as a bar. Their crawlers do
+// latest version's pass rate, as a figure and as a ring. Their crawlers do
 // not run scripts, so it is drawn here and not by the pages.
 const (
 	cardW = 1200
 	cardH = 630
+
+	// The ring, on the right.
+	ringX, ringY         = 942, 315
+	ringOuter, ringInner = 178, 124
 )
 
 // The card is set in Inter (SIL Open Font License, see fonts/LICENSE.txt).
@@ -90,11 +95,11 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 		r := v.P * 100000 / total
 		whole, decimals = fmt.Sprint(r/1000), fmt.Sprintf(".%03d%%", r%1000)
 	}
-	end, err := text(bold, 170, cardText, left-6, 372, whole)
+	end, err := text(bold, 170, cardText, left-6, 376, whole)
 	if err != nil {
 		return nil, err
 	}
-	if _, err := text(bold, 102, cardText, end+4, 372, decimals); err != nil {
+	if _, err := text(bold, 102, cardText, end+4, 376, decimals); err != nil {
 		return nil, err
 	}
 	steps := []struct {
@@ -104,10 +109,10 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 		x, y int
 		s    string
 	}{
-		{bold, 44, cardText, left, 120, "AWS Emulator Evaluation"},
-		{regular, 30, cardMuted, left, 172, "Support status of every AWS service"},
-		{regular, 34, cardMuted, left, 430, fmt.Sprintf("%s of %s checks pass", thousands(v.P), thousands(total))},
-		{regular, 28, cardMuted, left, 572, fmt.Sprintf("%s  ·  %s services", v.Tag, thousands(services))},
+		{bold, 44, cardText, left, 134, "AWS Emulator Evaluation"},
+		{regular, 30, cardMuted, left, 186, "Support status of every AWS service"},
+		{regular, 34, cardMuted, left, 434, fmt.Sprintf("%s of %s checks pass", thousands(v.P), thousands(total))},
+		{regular, 28, cardMuted, left, 540, fmt.Sprintf("%s  ·  %s services", v.Tag, thousands(services))},
 	}
 	for _, s := range steps {
 		if _, err := text(s.ttf, s.size, s.c, s.x, s.y, s.s); err != nil {
@@ -115,44 +120,45 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 		}
 	}
 
-	// The bar: passed, failed, skipped, with a gap between the parts.
-	const barY, barH, gap = 470, 36, 4
-	barW := cardW - 2*left
+	// The ring: passed, failed, skipped, clockwise from the top, with a gap
+	// between the parts. Angles are counted in hundredths of a degree.
+	const full, gap = 36000, 150
 	parts := []struct {
 		n int
-		c color.Color
+		c color.RGBA
 	}{{v.P, cardPass}, {v.F, cardFail}, {v.S, cardSkip}}
-	// A part is at least as wide as the rounding of the bar's ends, so that
-	// a very small one at an end is rounded too and not cut away. What the
-	// small parts gain, the widest one gives up.
-	const minW = 10 + gap
+	// A very small part still gets a width that can be seen; what the small
+	// parts gain, the widest one gives up.
+	const minW = 350 + gap
 	widths := make([]int, len(parts))
 	widest, sum := 0, 0
 	for i, p := range parts {
 		if p.n == 0 || total == 0 {
 			continue
 		}
-		widths[i] = max(barW*p.n/total, minW)
+		widths[i] = max(full*p.n/total, minW)
 		sum += widths[i]
 		if widths[i] > widths[widest] {
 			widest = i
 		}
 	}
-	widths[widest] += barW - sum
-	x := left
+	if sum > 0 {
+		widths[widest] += full - sum
+	}
+	var arcs []arc
+	at := 0
 	for i, p := range parts {
 		if widths[i] == 0 {
 			continue
 		}
-		rect := image.Rect(x, barY, x+widths[i]-gap, barY+barH)
-		draw.Draw(img, rect, image.NewUniform(p.c), image.Point{}, draw.Src)
-		if i == 1 {
-			hatch(img, rect)
+		end := at + widths[i] - gap
+		if widths[i] == full {
+			end = full // one part alone is a closed ring
 		}
-		x += widths[i]
+		arcs = append(arcs, arc{from: at, to: end, c: p.c, hatched: i == 1})
+		at += widths[i]
 	}
-
-	roundCorners(img, image.Rect(left, barY, left+barW-gap, barY+barH), 8)
+	ring(img, ringX, ringY, ringOuter, ringInner, arcs)
 
 	var buf bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestCompression}
@@ -162,51 +168,60 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 	return buf.Bytes(), nil
 }
 
-// hatch draws the diagonal stripes that mark the failed part on the pages,
-// so that it is told apart without relying on colour. The stripes are
-// three times the pages' size, as the card's bar is.
-func hatch(img *image.RGBA, rect image.Rectangle) {
-	const period, width = 18, 6
-	for y := rect.Min.Y; y < rect.Max.Y; y++ {
-		for x := rect.Min.X; x < rect.Max.X; x++ {
-			if ((x+y)%period+period)%period >= period-width {
-				img.SetRGBA(x, y, cardHatch)
-			}
-		}
-	}
+// arc is one part of the ring, between two angles in hundredths of a
+// degree, clockwise from the top.
+type arc struct {
+	from, to int
+	c        color.RGBA
+	hatched  bool
 }
 
-// roundCorners gives rect rounded corners of radius r by painting what
-// lies outside them in the background colour, with smoothed edges.
-func roundCorners(img *image.RGBA, rect image.Rectangle, r int) {
+// ring draws the arcs between two radii around (cx, cy), with smoothed
+// edges. A hatched arc carries the diagonal stripes that mark the failed
+// part on the pages, so that it is told apart without relying on colour;
+// the stripes are three times the pages' size, as the card's ring is.
+func ring(img *image.RGBA, cx, cy, outer, inner int, arcs []arc) {
 	const sub = 4 // samples per pixel and axis
-	for _, c := range []struct{ x0, y0, cx, cy int }{
-		{rect.Min.X, rect.Min.Y, rect.Min.X + r, rect.Min.Y + r},
-		{rect.Max.X - r, rect.Min.Y, rect.Max.X - r, rect.Min.Y + r},
-		{rect.Min.X, rect.Max.Y - r, rect.Min.X + r, rect.Max.Y - r},
-		{rect.Max.X - r, rect.Max.Y - r, rect.Max.X - r, rect.Max.Y - r},
-	} {
-		for y := c.y0; y < c.y0+r; y++ {
-			for x := c.x0; x < c.x0+r; x++ {
-				outside := 0
-				for sy := 0; sy < sub; sy++ {
-					for sx := 0; sx < sub; sx++ {
-						dx := float64(x) + (float64(sx)+0.5)/sub - float64(c.cx)
-						dy := float64(y) + (float64(sy)+0.5)/sub - float64(c.cy)
-						if dx*dx+dy*dy > float64(r*r) {
-							outside++
+	const period, stripe = 18, 6
+	for y := cy - outer; y < cy+outer; y++ {
+		for x := cx - outer; x < cx+outer; x++ {
+			var r, g, b, n int
+			for sy := 0; sy < sub; sy++ {
+				for sx := 0; sx < sub; sx++ {
+					dx := float64(x-cx) + (float64(sx)+0.5)/sub
+					dy := float64(y-cy) + (float64(sy)+0.5)/sub
+					d := math.Hypot(dx, dy)
+					if d > float64(outer) || d < float64(inner) {
+						continue
+					}
+					angle := math.Atan2(dx, -dy) * 18000 / math.Pi
+					if angle < 0 {
+						angle += 36000
+					}
+					for _, a := range arcs {
+						if angle < float64(a.from) || angle >= float64(a.to) {
+							continue
 						}
+						c := a.c
+						if a.hatched && ((x+y)%period+period)%period >= period-stripe {
+							c = cardHatch
+						}
+						r, g, b, n = r+int(c.R), g+int(c.G), b+int(c.B), n+1
+						break
 					}
 				}
-				if outside == 0 {
-					continue
-				}
-				old := img.RGBAAt(x, y)
-				mix := func(from, to uint8) uint8 {
-					return uint8((int(from)*(sub*sub-outside) + int(to)*outside) / (sub * sub))
-				}
-				img.SetRGBA(x, y, color.RGBA{mix(old.R, cardBg.R), mix(old.G, cardBg.G), mix(old.B, cardBg.B), 0xff})
 			}
+			if n == 0 {
+				continue
+			}
+			rest := sub*sub - n
+			old := img.RGBAAt(x, y)
+			img.SetRGBA(x, y, color.RGBA{
+				uint8((r + int(old.R)*rest) / (sub * sub)),
+				uint8((g + int(old.G)*rest) / (sub * sub)),
+				uint8((b + int(old.B)*rest) / (sub * sub)),
+				0xff,
+			})
 		}
 	}
 }

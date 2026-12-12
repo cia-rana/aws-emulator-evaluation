@@ -19,13 +19,13 @@ func TestCardIsAPictureOfTheRightSize(t *testing.T) {
 	if b := img.Bounds(); b.Dx() != cardW || b.Dy() != cardH {
 		t.Fatalf("size %dx%d", b.Dx(), b.Dy())
 	}
-	// The bar starts with the passed part and ends with the skipped one.
-	if got := img.At(100, 480); got != cardPass {
-		t.Fatalf("left of the bar: %v", got)
+	// The ring starts at the top with the passed part, and is empty inside.
+	mid := (ringOuter + ringInner) / 2
+	if got := img.At(ringX+12, ringY-mid); got != cardPass {
+		t.Fatalf("top of the ring: %v", got)
 	}
-	// The bar's corners are rounded: its very corner is background.
-	if got := img.At(80, 470); got != cardBg {
-		t.Fatalf("corner of the bar: %v", got)
+	if got := img.At(ringX, ringY); got != cardBg {
+		t.Fatalf("centre of the ring: %v", got)
 	}
 	// The same input gives the same bytes, so an unchanged release changes nothing.
 	again, _ := cardPNG(v, 363)
