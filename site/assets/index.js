@@ -112,7 +112,6 @@
     const majorOnly = !showAll && !query;
     $("scope").textContent = App.t(showAll ? "services.major" : "services.all", { total: App.num(rows.length) });
     $("scope-note").hidden = !majorOnly;
-    $("scope-note").textContent = App.t("services.majorNote");
     const visible = rows.filter((row) => {
       if (majorOnly && !MAJOR.has(row.slug)) return false;
       if (show === "failing" && row.f === 0) return false;

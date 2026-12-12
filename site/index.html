@@ -64,8 +64,10 @@
   </header>
 
   <main id="main" class="wrap" tabindex="-1">
-    <h1 data-i18n="index.h1">AWS Emulator support status</h1>
-    <details class="help"><summary data-i18n="help.page">About this page</summary><p data-i18n="index.lede"></p></details>
+    <div class="head-row head-row-page">
+      <h1 data-i18n="index.h1">AWS Emulator support status</h1>
+      <span data-hint="index.lede" data-hint-label="help.page"></span>
+    </div>
     <p id="loading" class="muted" data-i18n="loading">Loading…</p>
     <noscript><p class="notice">This page needs JavaScript to show the evaluation data. / 評価データの表示には JavaScript が必要です。</p></noscript>
 
@@ -82,8 +84,10 @@
     </section>
 
     <section data-app aria-labelledby="h-trend">
-      <h2 id="h-trend" data-i18n="trend.h2">Pass rate over time</h2>
-      <details class="help"><summary data-i18n="help.chart">How to use this chart</summary><p data-i18n="trend.hint"></p></details>
+      <div class="head-row">
+        <h2 id="h-trend" data-i18n="trend.h2">Pass rate over time</h2>
+        <span data-hint="trend.hint" data-hint-label="help.chart"></span>
+      </div>
       <div id="trend"></div>
     </section>
 
@@ -101,9 +105,9 @@
           </select>
         </label>
         <button id="scope" type="button"></button>
+        <span id="scope-note" data-hint="services.majorNote" data-hint-label="help.list" hidden></span>
         <span id="services-count" class="muted"></span>
       </div>
-      <p id="scope-note" class="muted" hidden></p>
       <div id="services"></div>
     </section>
   </main>

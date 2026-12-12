@@ -144,10 +144,9 @@
     details.open = opsOpen;
     details.addEventListener("toggle", () => { opsOpen = details.open; });
     target.append(
-      el("details", { class: "help" },
-        el("summary", { text: App.t("help.numbers") }),
-        el("p", { text: App.t("ops.steps") + " " + App.t("ops.note", { tag: App.versions[App.latest].tag }) })),
       details);
+    App.hint($("ops-hint"), App.t("ops.steps") + " " + App.t("ops.note", { tag: App.versions[App.latest].tag }),
+      App.t("help.numbers"));
     fill();
   }
 

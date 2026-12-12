@@ -310,10 +310,9 @@ section {
 
 .section-head {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 0.5rem 1.5rem;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.5rem;
   margin-bottom: 0.75rem;
 }
 
@@ -889,6 +888,7 @@ td details {
   .prefs,
   .controls,
   .share,
+  .hint,
   .more {
     display: none;
   }
@@ -899,18 +899,67 @@ td details {
   }
 }
 
-/* Explanations that are not needed to read the page: closed until asked for. */
-.help {
-  margin: 0.25rem 0 0.75rem;
-  font-size: 0.9rem;
+/* Explanations that are not needed to read the page: a "?" button opens them. */
+.head-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem 0.5rem;
+  margin-bottom: 0.75rem;
 }
 
-.help > summary {
+.head-row-page {
+  margin-bottom: 1rem;
+}
+
+.head-row h1 {
+  margin: 0;
+}
+
+.hint {
+  position: relative;
+  display: inline-flex;
+}
+
+.hint[hidden] {
+  display: none;
+}
+
+.hint-button {
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  padding: 0;
+  border-radius: 50%;
+  font-size: 0.85rem;
+  font-weight: 700;
+  line-height: 1;
   color: var(--muted);
-  padding-left: 0;
 }
 
-.help > p {
-  margin: 0.35rem 0 0;
-  max-width: 70ch;
+.hint-button[aria-expanded="true"] {
+  color: var(--bg);
+  background: var(--muted);
+}
+
+.hint-panel {
+  position: absolute;
+  top: calc(100% + 0.4rem);
+  left: 0;
+  z-index: 6;
+  width: max-content;
+  max-width: min(24rem, calc(100vw - 2rem));
+  padding: 0.6rem 0.75rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: 8px;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.18);
+  font-size: 0.875rem;
+  font-weight: 400;
+  line-height: 1.5;
+}
+
+.hint-panel[hidden] {
+  display: none;
 }

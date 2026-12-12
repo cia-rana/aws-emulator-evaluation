@@ -35,7 +35,65 @@
     document.querySelectorAll("[data-i18n-aria-label]").forEach((node) => {
       node.setAttribute("aria-label", App.t(node.dataset.i18nAriaLabel));
     });
+    document.querySelectorAll("[data-hint]").forEach((node) => {
+      App.hint(node, App.t(node.dataset.hint), App.t(node.dataset.hintLabel));
+    });
   }
+
+  // ---------------------------------------------------------------- hints
+
+  // An explanation that is not needed to read the page: a "?" button that
+  // opens it in a small panel. Escape or a click elsewhere closes it.
+  let hintCount = 0;
+  let openHint = null;
+
+  function closeHint(refocus) {
+    if (!openHint) return;
+    const { button, panel } = openHint;
+    openHint = null;
+    panel.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (refocus) button.focus();
+  }
+
+  document.addEventListener("click", (event) => {
+    if (openHint && !openHint.host.contains(event.target)) closeHint(false);
+  });
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && openHint) {
+      event.stopPropagation();
+      closeHint(true);
+    }
+  });
+
+  /** Turns host into a "?" button with the text in a panel; label names the button. */
+  App.hint = function (host, text, label) {
+    if (openHint && openHint.host === host) closeHint(false);
+    if (!host.dataset.hintId) host.dataset.hintId = "hint-" + ++hintCount;
+    const panel = el("span", { class: "hint-panel", id: host.dataset.hintId, role: "note", text });
+    panel.hidden = true;
+    const button = el("button", {
+      type: "button", class: "hint-button", "aria-expanded": "false",
+      "aria-controls": host.dataset.hintId, "aria-label": label, title: label, text: "?",
+    });
+    button.addEventListener("click", () => {
+      if (openHint && openHint.host === host) {
+        closeHint(false);
+        return;
+      }
+      closeHint(false);
+      openHint = { host, button, panel };
+      panel.style.left = "";
+      panel.hidden = false;
+      button.setAttribute("aria-expanded", "true");
+      // Keep the panel inside the window.
+      const over = panel.getBoundingClientRect().right - (document.documentElement.clientWidth - 8);
+      if (over > 0) panel.style.left = -over + "px";
+    });
+    host.classList.add("hint");
+    host.textContent = "";
+    host.append(button, panel);
+  };
 
   App.render = function () {
     applyStaticText();
