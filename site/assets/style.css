@@ -319,6 +319,17 @@ section {
   margin-top: 2.25rem;
 }
 
+/* One distance between the heading of a section and what follows it,
+   whatever that is (a table, tiles, controls, a paragraph). */
+section > :is(h2, .head-row, .section-head) {
+  margin-bottom: 0.75rem;
+}
+
+section > :is(h2, .head-row, .section-head) + *,
+section > :is(h2, .head-row, .section-head) + * > :first-child {
+  margin-top: 0;
+}
+
 /* The first section follows the page title closely. */
 main > section:first-of-type {
   margin-top: 1rem;
@@ -337,7 +348,7 @@ main > section:first-of-type {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem 1rem;
-  margin: 0.5rem 0;
+  margin: 0.5rem 0 0.75rem;
 }
 
 .controls input[type="search"] {
