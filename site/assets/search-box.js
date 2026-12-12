@@ -142,22 +142,21 @@
     const form = input.form;
     const panel = el("div", { id: "search-panel", class: "search-panel", hidden: true });
     form.append(panel);
+    // (No aria-expanded: a search field may not carry it. What the panel
+    // holds is announced through its status line.)
     input.setAttribute("aria-controls", "search-panel");
-    input.setAttribute("aria-expanded", "false");
 
     let timer = null;
     let run = 0;
 
     function close() {
       panel.hidden = true;
-      input.setAttribute("aria-expanded", "false");
     }
 
     function show(nodes) {
       panel.textContent = "";
       panel.append(...nodes);
       panel.hidden = false;
-      input.setAttribute("aria-expanded", "true");
     }
 
     function draw(query, result) {
@@ -210,7 +209,6 @@
     input.addEventListener("focus", () => {
       if (panel.childNodes.length && input.value.trim().length >= 2) {
         panel.hidden = false;
-        input.setAttribute("aria-expanded", "true");
       }
     });
     form.addEventListener("focusout", (event) => {

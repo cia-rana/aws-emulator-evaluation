@@ -1295,6 +1295,7 @@
     } finally {
       const loading = document.getElementById("loading");
       if (loading) loading.remove();
+      document.documentElement.classList.remove("booting");
     }
   };
 })();

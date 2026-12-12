@@ -312,9 +312,18 @@ button:hover {
 /* ---------------------------------------------------------------- layout */
 
 /* With the class, so that it is not undone by the padding of .wrap. */
+/* At least a screenful, so that the footer starts below the fold and is
+   not seen to move when the content arrives. */
 main.wrap {
+  min-height: 100vh;
   padding-top: 2rem;
   padding-bottom: 3rem;
+}
+
+/* While the data is on its way (boot.js), the sections are left out: they
+   then appear once, in place, and nothing that is visible moves. */
+.booting main [data-app] {
+  display: none;
 }
 
 h1 {

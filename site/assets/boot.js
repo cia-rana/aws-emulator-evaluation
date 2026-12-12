@@ -19,6 +19,9 @@
   if (fromUrl === "en" || fromUrl === "ja") lang = fromUrl;
   if (theme === "light" || theme === "dark") root.setAttribute("data-theme", theme);
   root.lang = lang === "ja" ? "ja" : "en";
+  // Until the data is there, the sections are left out (see style.css), so
+  // that they appear once, in place, instead of pushing each other around.
+  root.classList.add("booting");
 
   if (!window.fetch) return;
   // A failure here is handled by whoever picks the request up later.
