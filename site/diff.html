@@ -7,8 +7,16 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>AWS Emulator Evaluation</title>
+  <!-- Requested together, straight from the head, so nothing waits on anything else. -->
+  <link rel="preload" href="assets/style.css" as="style">
+  <link rel="preload" href="assets/i18n.js" as="script">
+  <link rel="preload" href="assets/common.js" as="script">
+  <link rel="preload" href="assets/diff.js" as="script">
   <script src="assets/boot.js"></script>
   <link rel="stylesheet" href="assets/style.css">
+  <script defer src="assets/i18n.js"></script>
+  <script defer src="assets/common.js"></script>
+  <script defer src="assets/diff.js"></script>
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="skip">Skip to main content</a>
@@ -84,8 +92,5 @@
     </div>
   </footer>
 
-  <script src="assets/i18n.js"></script>
-  <script src="assets/common.js"></script>
-  <script src="assets/diff.js"></script>
 </body>
 </html>

@@ -8,8 +8,16 @@
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <meta name="description" content="Support status of each AWS service in AWS Emulator, by release.">
   <title>AWS Emulator Evaluation</title>
+  <!-- Requested together, straight from the head, so nothing waits on anything else. -->
+  <link rel="preload" href="assets/style.css" as="style">
+  <link rel="preload" href="assets/i18n.js" as="script">
+  <link rel="preload" href="assets/common.js" as="script">
+  <link rel="preload" href="assets/index.js" as="script">
   <script src="assets/boot.js"></script>
   <link rel="stylesheet" href="assets/style.css">
+  <script defer src="assets/i18n.js"></script>
+  <script defer src="assets/common.js"></script>
+  <script defer src="assets/index.js"></script>
 </head>
 <body>
   <a class="skip" href="#main" data-i18n="skip">Skip to main content</a>
@@ -94,8 +102,5 @@
     </div>
   </footer>
 
-  <script src="assets/i18n.js"></script>
-  <script src="assets/common.js"></script>
-  <script src="assets/index.js"></script>
 </body>
 </html>

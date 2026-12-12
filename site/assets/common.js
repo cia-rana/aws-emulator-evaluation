@@ -137,9 +137,15 @@
   }
 
   App.loadCore = async function () {
+    // boot.js has usually started these requests already.
+    const early = window.__early || {};
+    const take = (promise, url) =>
+      promise
+        ? promise.then((r) => (r.ok ? r.json() : getJSON(url)), () => getJSON(url))
+        : getJSON(url);
     const [versions, summary] = await Promise.all([
-      getJSON("data/versions.json"),
-      getJSON("data/summary.json"),
+      take(early.versions, "data/versions.json"),
+      take(early.summary, "data/summary.json"),
     ]);
     App.meta = versions;
     App.versions = versions.versions;
@@ -180,13 +186,60 @@
     return response.json();
   }
 
+  function remember(slug, hash) {
+    store("h:" + slug, hash);
+  }
+
+  async function matchesHash(buffer, hash) {
+    if (!window.crypto || !crypto.subtle) return false;
+    const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", buffer));
+    const hex = Array.from(digest.slice(0, hash.length / 2), (b) => b.toString(16).padStart(2, "0"));
+    return hex.join("") === hash;
+  }
+
+  /** A service file, using the request boot.js started early when it is the right one. */
+  async function getService(slug, hash) {
+    const path = "data/services/" + encodeURIComponent(slug) + ".json";
+    const early = window.__early && window.__early.service;
+    if (early && early.slug === slug) {
+      window.__early.service = null;
+      try {
+        if (early.cached && early.hash === hash) {
+          const hit = await early.cached;
+          if (hit) return hit.json();
+        } else if (early.response) {
+          const response = await early.response;
+          const buffer = response.ok ? await response.arrayBuffer() : null;
+          // Only trust the unhashed copy if it is exactly the file summary.json names.
+          if (buffer && (await matchesHash(buffer, hash))) {
+            if (window.caches) {
+              caches.open(DATA_CACHE)
+                .then((cache) => cache.put(path + "?h=" + hash,
+                  new Response(buffer, { headers: { "Content-Type": "application/json" } })))
+                .catch(() => {});
+            }
+            remember(slug, hash);
+            return JSON.parse(new TextDecoder().decode(buffer));
+          }
+        }
+      } catch (e) {
+        /* fall through to the ordinary request */
+      }
+    }
+    const doc = await getHashed(path, hash);
+    remember(slug, hash);
+    return doc;
+  }
+
   function loadHashed(kind, hashKey, slug) {
     const id = kind + "/" + slug;
     if (!pending.has(id)) {
       const svc = App.services.find((s) => s.slug === slug);
-      const promise = svc
-        ? getHashed("data/" + kind + "/" + encodeURIComponent(slug) + ".json", svc[hashKey])
-        : Promise.reject(new Error("unknown service " + slug));
+      const promise = !svc
+        ? Promise.reject(new Error("unknown service " + slug))
+        : kind === "services"
+          ? getService(slug, svc.h)
+          : getHashed("data/" + kind + "/" + encodeURIComponent(slug) + ".json", svc[hashKey]);
       promise.catch(() => pending.delete(id));
       pending.set(id, promise);
     }
