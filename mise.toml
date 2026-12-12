@@ -4,12 +4,16 @@ go = "1.27.5"
 gh = "2.107.0"
 
 [tasks.test]
-description = "Run the tests of the ingest command"
+description = "Run the tests"
 run = "go vet ./... && go test ./..."
 
 [tasks.ingest]
 description = "Ingest new releases into site/data (pass flags after --)"
 run = "go run ./cmd/ingest"
+
+[tasks.minify]
+description = "Write the minified copy that is deployed to dist/"
+run = ["rm -rf dist", "go run ./cmd/minify -src site -out dist"]
 
 [tasks.serve]
 description = "Serve the site at http://localhost:8000"

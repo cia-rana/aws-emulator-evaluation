@@ -1,0 +1,84 @@
+package main
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func write(t *testing.T, path, content string) {
+	t.Helper()
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(path, []byte(content), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func read(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestMinifiesTextAndKeepsTheRest(t *testing.T) {
+	root := t.TempDir()
+	src, out := filepath.Join(root, "site"), filepath.Join(root, "dist")
+	page := "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <!-- a comment -->\n    <title>T</title>\n  </head>\n  <body>\n    <p class=\"a b\">Hello,   world</p>\n  </body>\n</html>\n"
+	script := "(function () {\n  \"use strict\";\n  // comment\n  const longName = 1 + 2;\n  window.result = longName;\n})();\n"
+	data := "{ \"keep\":   \"as is\" }\n"
+	write(t, filepath.Join(src, "index.html"), page)
+	write(t, filepath.Join(src, "assets", "app.js"), script)
+	write(t, filepath.Join(src, "assets", "style.css"), "a {\n  color: #ff0000;\n}\n")
+	write(t, filepath.Join(src, "data", "x.json"), data)
+
+	if err := run(src, out); err != nil {
+		t.Fatal(err)
+	}
+	html := read(t, filepath.Join(out, "index.html"))
+	if strings.Contains(html, "a comment") || len(html) >= len(page) {
+		t.Errorf("HTML not minified: %q", html)
+	}
+	for _, want := range []string{"<html lang=\"en\">", "</body>", "</html>", "class=\"a b\"", "Hello, world"} {
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML lost %q: %q", want, html)
+		}
+	}
+	js := read(t, filepath.Join(out, "assets", "app.js"))
+	if strings.Contains(js, "comment") || strings.Contains(js, "longName") || !strings.Contains(js, "window.result") {
+		t.Errorf("JavaScript not minified as expected: %q", js)
+	}
+	if css := read(t, filepath.Join(out, "assets", "style.css")); css != "a{color:red}" {
+		t.Errorf("CSS: %q", css)
+	}
+	if got := read(t, filepath.Join(out, "data", "x.json")); got != data {
+		t.Errorf("data changed: %q", got)
+	}
+	if got := read(t, filepath.Join(src, "assets", "app.js")); got != script {
+		t.Errorf("source changed: %q", got)
+	}
+}
+
+func TestRefusesToOverwrite(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "site")
+	write(t, filepath.Join(src, "index.html"), "<p>x</p>")
+	for _, out := range []string{"", src, filepath.Join(src, "dist"), root} {
+		if err := run(src, out); err == nil {
+			t.Errorf("out=%q: want an error", out)
+		}
+	}
+	full := filepath.Join(root, "full")
+	write(t, filepath.Join(full, "keep.txt"), "x")
+	if err := run(src, full); err == nil {
+		t.Error("non-empty output directory: want an error")
+	}
+	if got := read(t, filepath.Join(src, "index.html")); got != "<p>x</p>" {
+		t.Errorf("source changed: %q", got)
+	}
+}
