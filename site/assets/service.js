@@ -264,7 +264,7 @@
         { key: "rate", label: App.t("col.rate"), num: true,
           value: (r) => App.rate(r.passed, r.failed, 0),
           cell: (r) => el("span", { class: "rate-cell" }, App.bar(r.passed, r.failed, 0),
-            el("span", { class: "pct", text: App.pct(App.rate(r.passed, r.failed, 0)) })) },
+            el("span", { class: "pct", text: App.pctShort(App.rate(r.passed, r.failed, 0)) })) },
       ],
     });
     return el("div", {},

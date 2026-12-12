@@ -605,6 +605,8 @@
   // Rounded down, so that 100% is only shown when nothing fails.
   // Three decimals, cut and not rounded, so that 99.9996% never reads as 100%.
   App.pct = (rate) => (rate === null ? "–" : (Math.floor(rate * 100000 + 1e-6) / 1000).toFixed(3) + "%");
+  // The short form, for tables: one decimal.
+  App.pctShort = (rate) => (rate === null ? "–" : (Math.floor(rate * 1000 + 1e-6) / 10).toFixed(1) + "%");
 
   /** A rate for a large figure: the decimals are drawn smaller than the whole part. */
   App.pctParts = function (rate) {
@@ -614,11 +616,12 @@
     return [text.slice(0, dot), el("span", { class: "decimals", text: text.slice(dot) })];
   };
 
-  App.pointsDelta = function (from, to) {
+  App.pointsDelta = function (from, to, digits = 3) {
     if (from === null || to === null) return "–";
-    const delta = Math.round((to - from) * 100000) / 1000;
+    const scale = 10 ** digits;
+    const delta = Math.round((to - from) * 100 * scale) / scale;
     const sign = delta === 0 ? "±" : delta > 0 ? "+" : "−";
-    return sign + Math.abs(delta).toFixed(3) + " " + App.t("points");
+    return sign + Math.abs(delta).toFixed(digits) + " " + App.t("points");
   };
 
   // Times are shown in UTC, or in Japan time when the page is in Japanese,
@@ -1022,7 +1025,7 @@
         body.append(el("tr", {},
           el("th", { scope: "row", text: pt.tag }),
           el("td", { class: "nowrap", text: App.date(pt.at) }),
-          ...[App.pct(pt.rate), App.num(pt.p), App.num(pt.f), App.num(pt.s)].map((text) =>
+          ...[App.pctShort(pt.rate), App.num(pt.p), App.num(pt.f), App.num(pt.s)].map((text) =>
             el("td", { class: "num", text: text }))));
       }
       table.append(body);

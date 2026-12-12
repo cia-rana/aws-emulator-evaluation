@@ -627,7 +627,7 @@ main > section:first-of-type {
 
 .rate-cell {
   display: grid;
-  grid-template-columns: minmax(4rem, 1fr) 5.25rem;
+  grid-template-columns: minmax(4rem, 1fr) 4.5rem;
   align-items: center;
   gap: 0.6rem;
 }

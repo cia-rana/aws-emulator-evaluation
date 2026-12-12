@@ -149,7 +149,7 @@
         {
           key: "rate", label: App.t("col.rate"), num: true, value: (r) => r.rate,
           cell: (r) => el("span", { class: "rate-cell" }, App.bar(r.p, r.f, r.s),
-            el("span", { class: "pct", text: App.pct(r.rate) })),
+            el("span", { class: "pct", text: App.pctShort(r.rate) })),
         },
         { key: "p", label: App.t("col.passed"), num: true, value: (r) => r.p, cell: (r) => App.num(r.p) },
         { key: "f", label: App.t("col.failed"), num: true, value: (r) => r.f, cell: (r) => App.num(r.f) },
