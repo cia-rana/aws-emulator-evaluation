@@ -826,7 +826,7 @@
     hi = Math.min(100, hi + pad);
     const n = points.length;
     const H = 200;
-    const m = { l: 52, r: 76, t: 14, b: 28 };
+    const m = { l: 52, r: 20, t: 22, b: 28 };
     let width = 0;
     let selected = options ? options.selected : null;
     let commit = null; // timer that reports the version chosen with the keyboard
@@ -881,13 +881,11 @@
       });
       add(svg, "path", { class: "line", d: path });
 
-      const lastIdx = values.map((v) => v !== null).lastIndexOf(true);
-      add(svg, "text", { class: "end-label", x: x(lastIdx) + 8, y: y(values[lastIdx]) + 4 },
-        App.pct(points[lastIdx].rate));
 
       // The selected version; it follows the pointer while dragging.
       const marker = add(svg, "line", { class: "marker", y1: m.t, y2: H - m.b, visibility: "hidden" });
       const markerDot = add(svg, "circle", { class: "dot", r: 5, visibility: "hidden" });
+      const markerLabel = add(svg, "text", { class: "marker-label", visibility: "hidden" });
       const select = (i) => {
         const shown = i !== undefined && i !== null && values[i] !== null && values[i] !== undefined;
         if (shown && options && options.onSelect) {
@@ -896,11 +894,21 @@
         }
         marker.setAttribute("visibility", shown ? "visible" : "hidden");
         markerDot.setAttribute("visibility", shown ? "visible" : "hidden");
+        markerLabel.setAttribute("visibility", shown ? "visible" : "hidden");
         if (!shown) return;
         marker.setAttribute("x1", x(i));
         marker.setAttribute("x2", x(i));
         markerDot.setAttribute("cx", x(i));
         markerDot.setAttribute("cy", y(values[i]));
+        // The rate at the marker: above the point, or below it near the top,
+        // and kept inside the plot at either end.
+        const px = x(i);
+        const py = y(values[i]);
+        markerLabel.textContent = App.pct(points[i].rate);
+        markerLabel.setAttribute("text-anchor",
+          px > W - m.r - 36 ? "end" : px < m.l + 36 ? "start" : "middle");
+        markerLabel.setAttribute("x", px > W - m.r - 36 ? px + 6 : px < m.l + 36 ? px - 6 : px);
+        markerLabel.setAttribute("y", py - 12 < m.t - 6 ? py + 20 : py - 10);
       };
       select(selected);
       const hoverLine = add(svg, "line", { class: "cross", y1: m.t, y2: H - m.b, visibility: "hidden" });
@@ -934,9 +942,17 @@
             text: App.t("bar.label", { p: App.num(pt.p), f: App.num(pt.f), s: App.num(pt.s) }) }),
         ].filter(Boolean));
         tip.hidden = false;
-        const half = tip.offsetWidth / 2;
-        tip.style.left = Math.min(W - half - 4, Math.max(half + 4, x(i))) + "px";
-        tip.style.top = Math.max(0, y(values[i]) - tip.offsetHeight - 12) + "px";
+        // Beside the pointer, never under it: to its right, or to its left
+        // when there is no room; a finger hides more than a mouse pointer.
+        const box = wrap.getBoundingClientRect();
+        const px = event.clientX - box.left;
+        const py = event.clientY - box.top;
+        const gap = event.pointerType === "touch" ? 32 : 16;
+        const tw = tip.offsetWidth;
+        const th = tip.offsetHeight;
+        const left = px + gap + tw <= W ? px + gap : Math.max(0, px - gap - tw);
+        tip.style.left = left + "px";
+        tip.style.top = Math.min(Math.max(0, H - th), Math.max(0, py - th / 2)) + "px";
       });
       svg.addEventListener("pointerleave", () => {
         tip.hidden = true;

@@ -874,7 +874,7 @@ td details {
   stroke-linecap: round;
 }
 
-.chart .end-label {
+.chart .marker-label {
   fill: var(--text);
   font-size: 12px;
   font-weight: 700;
@@ -902,7 +902,6 @@ td details {
   display: flex;
   flex-direction: column;
   padding: 0.35rem 0.6rem;
-  transform: translateX(-50%);
   background: var(--bg);
   border: 1px solid var(--muted);
   border-radius: 6px;
