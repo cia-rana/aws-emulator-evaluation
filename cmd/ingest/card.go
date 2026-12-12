@@ -142,6 +142,8 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 		x = end
 	}
 
+	roundCorners(img, image.Rect(left, barY, left+barW-gap, barY+barH), 8)
+
 	var buf bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestCompression}
 	if err := enc.Encode(&buf, img); err != nil {
@@ -159,6 +161,41 @@ func hatch(img *image.RGBA, rect image.Rectangle) {
 		for x := rect.Min.X; x < rect.Max.X; x++ {
 			if ((x+y)%period+period)%period >= period-width {
 				img.SetRGBA(x, y, cardHatch)
+			}
+		}
+	}
+}
+
+// roundCorners gives rect rounded corners of radius r by painting what
+// lies outside them in the background colour, with smoothed edges.
+func roundCorners(img *image.RGBA, rect image.Rectangle, r int) {
+	const sub = 4 // samples per pixel and axis
+	for _, c := range []struct{ x0, y0, cx, cy int }{
+		{rect.Min.X, rect.Min.Y, rect.Min.X + r, rect.Min.Y + r},
+		{rect.Max.X - r, rect.Min.Y, rect.Max.X - r, rect.Min.Y + r},
+		{rect.Min.X, rect.Max.Y - r, rect.Min.X + r, rect.Max.Y - r},
+		{rect.Max.X - r, rect.Max.Y - r, rect.Max.X - r, rect.Max.Y - r},
+	} {
+		for y := c.y0; y < c.y0+r; y++ {
+			for x := c.x0; x < c.x0+r; x++ {
+				outside := 0
+				for sy := 0; sy < sub; sy++ {
+					for sx := 0; sx < sub; sx++ {
+						dx := float64(x) + (float64(sx)+0.5)/sub - float64(c.cx)
+						dy := float64(y) + (float64(sy)+0.5)/sub - float64(c.cy)
+						if dx*dx+dy*dy > float64(r*r) {
+							outside++
+						}
+					}
+				}
+				if outside == 0 {
+					continue
+				}
+				old := img.RGBAAt(x, y)
+				mix := func(from, to uint8) uint8 {
+					return uint8((int(from)*(sub*sub-outside) + int(to)*outside) / (sub * sub))
+				}
+				img.SetRGBA(x, y, color.RGBA{mix(old.R, cardBg.R), mix(old.G, cardBg.G), mix(old.B, cardBg.B), 0xff})
 			}
 		}
 	}

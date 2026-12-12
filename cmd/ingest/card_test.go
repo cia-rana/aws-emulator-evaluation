@@ -23,6 +23,10 @@ func TestCardIsAPictureOfTheRightSize(t *testing.T) {
 	if got := img.At(100, 480); got != cardPass {
 		t.Fatalf("left of the bar: %v", got)
 	}
+	// The bar's corners are rounded: its very corner is background.
+	if got := img.At(80, 470); got != cardBg {
+		t.Fatalf("corner of the bar: %v", got)
+	}
 	// The same input gives the same bytes, so an unchanged release changes nothing.
 	again, _ := cardPNG(v, 363)
 	if !bytes.Equal(data, again) {
