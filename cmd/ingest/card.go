@@ -31,6 +31,7 @@ var (
 	cardPass  = color.RGBA{0x33, 0x8c, 0xed, 0xff}
 	cardFail  = color.RGBA{0xe7, 0x66, 0x24, 0xff}
 	cardSkip  = color.RGBA{0x7b, 0x82, 0x8a, 0xff}
+	cardHatch = color.RGBA{0x91, 0x44, 0x1c, 0xff} // the failed colour under 40% of #101010, as on the pages
 )
 
 func cardFace(ttf []byte, size float64) (font.Face, error) {
@@ -52,6 +53,11 @@ func thousands(n int) string {
 
 // cardPNG draws the card for one version.
 func cardPNG(v versionOut, services int) ([]byte, error) {
+	return cardWith(v, services, gobold.TTF, goregular.TTF)
+}
+
+// cardWith draws the card with the given fonts, for headings and for the rest.
+func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) {
 	img := image.NewRGBA(image.Rect(0, 0, cardW, cardH))
 	draw.Draw(img, img.Bounds(), image.NewUniform(cardBg), image.Point{}, draw.Src)
 
@@ -80,11 +86,11 @@ func cardPNG(v versionOut, services int) ([]byte, error) {
 		x, y int
 		s    string
 	}{
-		{gobold.TTF, 44, cardText, left, 120, "AWS Emulator Evaluation"},
-		{goregular.TTF, 30, cardMuted, left, 172, "Support status of every AWS service"},
-		{gobold.TTF, 170, cardText, left - 6, 372, rate},
-		{goregular.TTF, 34, cardMuted, left, 430, fmt.Sprintf("%s of %s checks pass", thousands(v.P), thousands(total))},
-		{goregular.TTF, 28, cardMuted, left, 572, fmt.Sprintf("%s  ·  %s services", v.Tag, thousands(services))},
+		{bold, 44, cardText, left, 120, "AWS Emulator Evaluation"},
+		{regular, 30, cardMuted, left, 172, "Support status of every AWS service"},
+		{bold, 170, cardText, left - 6, 372, rate},
+		{regular, 34, cardMuted, left, 430, fmt.Sprintf("%s of %s checks pass", thousands(v.P), thousands(total))},
+		{regular, 28, cardMuted, left, 572, fmt.Sprintf("%s  ·  %s services", v.Tag, thousands(services))},
 	}
 	for _, s := range steps {
 		if _, err := text(s.ttf, s.size, s.c, s.x, s.y, s.s); err != nil {
@@ -112,7 +118,11 @@ func cardPNG(v versionOut, services int) ([]byte, error) {
 		if i == len(parts)-1 || end > left+barW {
 			end = left + barW
 		}
-		draw.Draw(img, image.Rect(x, barY, end-gap, barY+barH), image.NewUniform(p.c), image.Point{}, draw.Src)
+		rect := image.Rect(x, barY, end-gap, barY+barH)
+		draw.Draw(img, rect, image.NewUniform(p.c), image.Point{}, draw.Src)
+		if i == 1 {
+			hatch(img, rect)
+		}
 		x = end
 	}
 
@@ -122,6 +132,20 @@ func cardPNG(v versionOut, services int) ([]byte, error) {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// hatch draws the diagonal stripes that mark the failed part on the pages,
+// so that it is told apart without relying on colour. The stripes are
+// three times the pages' size, as the card's bar is.
+func hatch(img *image.RGBA, rect image.Rectangle) {
+	const period, width = 18, 6
+	for y := rect.Min.Y; y < rect.Max.Y; y++ {
+		for x := rect.Min.X; x < rect.Max.X; x++ {
+			if ((x+y)%period+period)%period >= period-width {
+				img.SetRGBA(x, y, cardHatch)
+			}
+		}
+	}
 }
 
 // writeCard writes the card of the latest version.
