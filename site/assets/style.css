@@ -667,6 +667,29 @@ td details {
   overflow-wrap: anywhere;
 }
 
+.link-button {
+  min-height: 0;
+  padding: 0;
+  color: var(--link);
+  background: none;
+  border: 0;
+  font-size: 0.875rem;
+  text-decoration: underline;
+}
+
+.link-button:hover {
+  background: none;
+}
+
+#op-steps h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+}
+
+#op-steps > section {
+  margin-top: 1rem;
+}
+
 .steps {
   margin: 0.25rem 0 0;
   padding-left: 1.5rem;
