@@ -57,3 +57,19 @@ func TestServicesWithChecksSkipsRemovedOnes(t *testing.T) {
 		t.Fatalf("got %d", got)
 	}
 }
+
+func TestCardRateRoundsButKeepsHundredForAllPassing(t *testing.T) {
+	for _, c := range []struct{ passed, total, want int }{
+		{48546, 58463, 83037},    // 83.0371…
+		{7528, 10000, 75280},     // exact
+		{75286, 100000, 75286},   // exact to the last digit
+		{752865, 1000000, 75287}, // 75.2865 rounds up
+		{199999, 200000, 99999},  // 99.9995 would round to 100
+		{200000, 200000, 100000},
+		{0, 10, 0},
+	} {
+		if got := cardRate(c.passed, c.total); got != c.want {
+			t.Errorf("cardRate(%d, %d) = %d, want %d", c.passed, c.total, got, c.want)
+		}
+	}
+}

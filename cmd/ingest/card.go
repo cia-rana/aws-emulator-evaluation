@@ -88,11 +88,11 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 
 	const left = 80
 	total := v.P + v.F + v.S
-	// The rate, cut and not rounded, as on the pages: the whole part large,
-	// the decimals smaller on the same baseline.
+	// The rate as on the pages: the whole part large, the decimals smaller
+	// on the same baseline.
 	whole, decimals := "–", ""
 	if total > 0 {
-		r := v.P * 100000 / total
+		r := cardRate(v.P, total)
 		whole, decimals = fmt.Sprint(r/1000), fmt.Sprintf(".%03d%%", r%1000)
 	}
 	end, err := text(bold, 170, cardText, left-6, 376, whole)
@@ -166,6 +166,16 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// cardRate gives the pass rate in thousandths of a percent, as the pages
+// show it: rounded, except that only a rate of exactly 100% reads as 100%.
+func cardRate(passed, total int) int {
+	r := (2*passed*100000 + total) / (2 * total)
+	if r >= 100000 && passed < total {
+		r = 99999
+	}
+	return r
 }
 
 // arc is one part of the ring, between two angles in hundredths of a

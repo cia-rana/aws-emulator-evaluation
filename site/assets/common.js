@@ -636,11 +636,19 @@
 
   App.rate = (p, f, s) => (p + f + s > 0 ? p / (p + f + s) : null);
 
-  // Rounded down, so that 100% is only shown when nothing fails.
-  // Three decimals, cut and not rounded, so that 99.9996% never reads as 100%.
-  App.pct = (rate) => (rate === null ? "–" : (Math.floor(rate * 100000 + 1e-6) / 1000).toFixed(3) + "%");
+  // A rate as it is shown with so many decimals, counted in its last digit:
+  // rounded, except that only a rate of exactly 100% is shown as 100%. One
+  // failure in a hundred thousand must not read as "everything passes".
+  function shownRate(rate, digits) {
+    const top = 100 * 10 ** digits;
+    const n = Math.round(rate * top);
+    return n >= top && rate < 1 ? top - 1 : n;
+  }
+  const pctText = (rate, digits) => (rate === null ? "–" : (shownRate(rate, digits) / 10 ** digits).toFixed(digits) + "%");
+
+  App.pct = (rate) => pctText(rate, 3);
   // The short form, for tables: one decimal.
-  App.pctShort = (rate) => (rate === null ? "–" : (Math.floor(rate * 1000 + 1e-6) / 10).toFixed(1) + "%");
+  App.pctShort = (rate) => pctText(rate, 1);
 
   /** A rate for a large figure: the decimals are drawn smaller than the whole part. */
   App.pctParts = function (rate) {
@@ -651,13 +659,12 @@
   };
 
   // The difference between two rates, in points. It is taken between the
-  // rates as they are shown (cut to the same number of decimals), so that
+  // rates as they are shown (with the same number of decimals), so that
   // "75.2% → 77.9%" always comes with "+2.7", never with "+2.6".
   App.pointsDelta = function (from, to, digits = 3) {
     if (from === null || to === null) return "–";
     const scale = 10 ** digits;
-    const shown = (rate) => Math.floor(rate * 100 * scale + 1e-6);
-    const delta = (shown(to) - shown(from)) / scale;
+    const delta = (shownRate(to, digits) - shownRate(from, digits)) / scale;
     const sign = delta === 0 ? "±" : delta > 0 ? "+" : "−";
     return sign + Math.abs(delta).toFixed(digits) + " " + App.t("points");
   };
