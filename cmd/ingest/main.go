@@ -1,0 +1,1141 @@
+// Command ingest turns aws-emulator release score files into a compact,
+// change-point data set for the static site.
+//
+// Each release of the emulator ships a scores.json.gz asset (about 24 MB when
+// unpacked). Publishing those as they are would exceed the GitHub Pages size
+// limits within weeks, so for every check only the versions at which its
+// outcome changed are stored:
+//
+//	data/versions.json          ingested releases, oldest first, with totals
+//	data/summary.json           per-service pass/fail/skipped change points
+//	data/services/<slug>.json   per-service checks with outcome change points
+//	data/details/<slug>.json    failure details and per-operation step counts
+//
+// Only the standard library is used.
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	sourceRepo = "aws/aws-emulator"
+	assetName  = "scores.json.gz"
+	dataSchema = 2
+
+	// GitHub Pages limits: published site <= 1 GB, single file <= 100 MB.
+	siteWarnBytes = 500 << 20
+	siteFailBytes = 900 << 20
+	fileFailBytes = 90 << 20
+
+	// Release assets come from a repository this project does not control.
+	maxDownloadBytes = 64 << 20
+	maxUnpackedBytes = 512 << 20
+
+	// A release whose score asset is not attached yet is waited for this long
+	// before it is given up on, so that a slow upload is not skipped for good.
+	assetGrace = 6 * time.Hour
+
+	maxDetailSteps      = 60
+	maxDetailValueChars = 600
+
+	absent = "-"
+)
+
+var allowedURLPrefixes = []string{"https://api.github.com/", "https://github.com/"}
+
+func logf(format string, args ...any) {
+	fmt.Fprintf(os.Stderr, format+"\n", args...)
+}
+
+// ---------------------------------------------------------------- model
+
+// Point is one change of a check's outcome: from version Idx on, it is Code.
+type Point struct {
+	Idx  int
+	Code string
+}
+
+func (p Point) MarshalJSON() ([]byte, error) {
+	return json.Marshal([]any{p.Idx, p.Code})
+}
+
+func (p *Point) UnmarshalJSON(data []byte) error {
+	var raw []json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if len(raw) != 2 {
+		return fmt.Errorf("change point has %d elements, want 2", len(raw))
+	}
+	if err := json.Unmarshal(raw[0], &p.Idx); err != nil {
+		return err
+	}
+	return json.Unmarshal(raw[1], &p.Code)
+}
+
+// OpCount is the number of passing and failing test steps of one operation.
+type OpCount struct {
+	Name string
+	Pass int
+	Fail int
+}
+
+func (o OpCount) MarshalJSON() ([]byte, error) {
+	return json.Marshal([]any{o.Name, o.Pass, o.Fail})
+}
+
+func (o *OpCount) UnmarshalJSON(data []byte) error {
+	var raw []json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if len(raw) != 3 {
+		return fmt.Errorf("operation count has %d elements, want 3", len(raw))
+	}
+	if err := json.Unmarshal(raw[0], &o.Name); err != nil {
+		return err
+	}
+	if err := json.Unmarshal(raw[1], &o.Pass); err != nil {
+		return err
+	}
+	return json.Unmarshal(raw[2], &o.Fail)
+}
+
+// Detail is what a reader needs to understand a failure, and no more.
+type Detail struct {
+	Cause      string          `json:"cause,omitempty"`
+	Op         string          `json:"op,omitempty"`
+	Mismatch   string          `json:"mm,omitempty"`
+	FailedStep int             `json:"fs,omitempty"`
+	TotalSteps int             `json:"ts,omitempty"`
+	Expected   json.RawMessage `json:"exp,omitempty"`
+	Actual     json.RawMessage `json:"act,omitempty"`
+	// Steps rows are [phase, operation, outcome code, mismatch (optional)].
+	Steps [][]string `json:"steps,omitempty"`
+}
+
+func (d *Detail) empty() bool {
+	return d.Cause == "" && d.Op == "" && d.Mismatch == "" && d.FailedStep == 0 &&
+		d.TotalSteps == 0 && d.Expected == nil && d.Actual == nil && len(d.Steps) == 0
+}
+
+// Unit is one check, with its outcome history.
+type Unit struct {
+	Kind     string   // "w" (wire) or "b" (behavioral)
+	Services []string // service ids
+	T        []Point
+	Detail   *Detail // for the latest version, when it did not pass
+}
+
+func (u *Unit) lastCode() string {
+	if len(u.T) == 0 {
+		return absent
+	}
+	return u.T[len(u.T)-1].Code
+}
+
+// Version is one ingested release.
+type Version struct {
+	Tag         string `json:"tag"`
+	PublishedAt string `json:"publishedAt"`
+	Commit      string `json:"commit"`
+	ScoredAt    string `json:"scoredAt"`
+}
+
+// State is the in-memory form of the data directory.
+type State struct {
+	Versions []Version
+	Units    map[string]*Unit
+	Slugs    map[string]string    // service id -> slug, stable across runs
+	Ops      map[string][]OpCount // service id -> operations of the latest version
+}
+
+func newState() *State {
+	return &State{
+		Units: map[string]*Unit{},
+		Slugs: map[string]string{},
+		Ops:   map[string][]OpCount{},
+	}
+}
+
+// ---------------------------------------------------------------- files
+
+type versionOut struct {
+	Version
+	P int `json:"p"`
+	F int `json:"f"`
+	S int `json:"s"`
+	// Ch counts checks fixed, regressed, added and removed since the previous version.
+	Ch [4]int `json:"ch"`
+}
+
+type versionsDoc struct {
+	Schema      int          `json:"schema"`
+	Source      string       `json:"source"`
+	GeneratedAt string       `json:"generatedAt"`
+	Versions    []versionOut `json:"versions"`
+}
+
+type summaryService struct {
+	Slug string `json:"slug"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	// H and DH are content hashes of the service and detail files. The site
+	// puts them in the URL, so an unchanged file is never downloaded twice.
+	H  string   `json:"h"`
+	DH string   `json:"dh"`
+	T  [][4]int `json:"t"`
+}
+
+type summaryDoc struct {
+	Schema   int              `json:"schema"`
+	Services []summaryService `json:"services"`
+}
+
+type unitOut struct {
+	ID string   `json:"id"`
+	K  string   `json:"k"`
+	S  []string `json:"s"`
+	T  []Point  `json:"t"`
+}
+
+type serviceDoc struct {
+	Slug  string    `json:"slug"`
+	ID    string    `json:"id"`
+	Name  string    `json:"name"`
+	Units []unitOut `json:"units"`
+}
+
+type detailDoc struct {
+	Ops []OpCount          `json:"ops"`
+	D   map[string]*Detail `json:"d"`
+}
+
+var slugUnsafe = regexp.MustCompile(`[^a-z0-9]+`)
+
+// slugBase derives a file-name-safe slug from a service id such as
+// "com.amazonaws.dynamodb#DynamoDB_20120810".
+func slugBase(serviceID string) string {
+	namespace, _, _ := strings.Cut(serviceID, "#")
+	if i := strings.LastIndex(namespace, "."); i >= 0 {
+		namespace = namespace[i+1:]
+	}
+	slug := strings.Trim(slugUnsafe.ReplaceAllString(strings.ToLower(namespace), "-"), "-")
+	if slug == "" {
+		return "service"
+	}
+	return slug
+}
+
+func serviceName(serviceID string) string {
+	if _, name, ok := strings.Cut(serviceID, "#"); ok {
+		return name
+	}
+	return serviceID
+}
+
+// assignSlugs gives every known service a unique slug, keeping existing ones.
+func assignSlugs(state *State) {
+	used := map[string]bool{}
+	for _, slug := range state.Slugs {
+		used[slug] = true
+	}
+	var missing []string
+	seen := map[string]bool{}
+	for _, unit := range state.Units {
+		for _, sid := range unit.Services {
+			if _, ok := state.Slugs[sid]; !ok && !seen[sid] {
+				seen[sid] = true
+				missing = append(missing, sid)
+			}
+		}
+	}
+	sort.Strings(missing)
+	for _, sid := range missing {
+		base := slugBase(sid)
+		slug := base
+		for n := 2; used[slug]; n++ {
+			slug = fmt.Sprintf("%s-%d", base, n)
+		}
+		state.Slugs[sid] = slug
+		used[slug] = true
+	}
+}
+
+func readJSON(path string, into any) error {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return err
+	}
+	if err := json.Unmarshal(data, into); err != nil {
+		return fmt.Errorf("%s: %w", path, err)
+	}
+	return nil
+}
+
+func loadState(dataDir string) (*State, error) {
+	state := newState()
+	var versions versionsDoc
+	err := readJSON(filepath.Join(dataDir, "versions.json"), &versions)
+	if errors.Is(err, fs.ErrNotExist) {
+		return state, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if versions.Schema != dataSchema {
+		return nil, fmt.Errorf("stored data has schema %d, want %d; run with -rebuild",
+			versions.Schema, dataSchema)
+	}
+	for _, v := range versions.Versions {
+		state.Versions = append(state.Versions, v.Version)
+	}
+
+	var summary summaryDoc
+	if err := readJSON(filepath.Join(dataDir, "summary.json"), &summary); err != nil {
+		return nil, err
+	}
+	slugToID := map[string]string{}
+	for _, svc := range summary.Services {
+		state.Slugs[svc.ID] = svc.Slug
+		slugToID[svc.Slug] = svc.ID
+	}
+	for _, svc := range summary.Services {
+		var doc serviceDoc
+		if err := readJSON(filepath.Join(dataDir, "services", svc.Slug+".json"), &doc); err != nil {
+			return nil, err
+		}
+		var details detailDoc
+		if err := readJSON(filepath.Join(dataDir, "details", svc.Slug+".json"), &details); err != nil {
+			return nil, err
+		}
+		if len(details.Ops) > 0 {
+			state.Ops[svc.ID] = details.Ops
+		}
+		for _, u := range doc.Units {
+			if _, ok := state.Units[u.ID]; ok {
+				continue
+			}
+			unit := &Unit{Kind: u.K, T: u.T, Detail: details.D[u.ID]}
+			for _, slug := range u.S {
+				sid, ok := slugToID[slug]
+				if !ok {
+					return nil, fmt.Errorf("%s: unknown service slug %q", svc.Slug, slug)
+				}
+				unit.Services = append(unit.Services, sid)
+			}
+			state.Units[u.ID] = unit
+		}
+	}
+	return state, nil
+}
+
+func column(code string) int {
+	switch code {
+	case "p":
+		return 0
+	case "f":
+		return 1
+	default:
+		return 2
+	}
+}
+
+// derive recomputes per-version totals and per-service timelines from the
+// check timelines, so the stored numbers can never drift apart.
+func derive(state *State) ([]versionOut, map[string][][4]int) {
+	n := len(state.Versions)
+	changes := make([][4]int, n)
+	totalDelta := make([][3]int, n)
+	deltas := map[string]map[int]*[3]int{}
+
+	for _, unit := range state.Units {
+		prev := absent
+		for _, point := range unit.T {
+			idx, code := point.Idx, point.Code
+			switch {
+			case prev == absent:
+				changes[idx][2]++
+			case code == absent:
+				changes[idx][3]++
+			case prev == "f" && code == "p":
+				changes[idx][0]++
+			case prev == "p" && code == "f":
+				changes[idx][1]++
+			}
+			apply := func(d *[3]int) {
+				if prev != absent {
+					d[column(prev)]--
+				}
+				if code != absent {
+					d[column(code)]++
+				}
+			}
+			apply(&totalDelta[idx])
+			for _, sid := range unit.Services {
+				byIdx := deltas[sid]
+				if byIdx == nil {
+					byIdx = map[int]*[3]int{}
+					deltas[sid] = byIdx
+				}
+				if byIdx[idx] == nil {
+					byIdx[idx] = &[3]int{}
+				}
+				apply(byIdx[idx])
+			}
+			prev = code
+		}
+	}
+
+	versions := make([]versionOut, n)
+	var running [3]int
+	for idx, v := range state.Versions {
+		for i := range running {
+			running[i] += totalDelta[idx][i]
+		}
+		versions[idx] = versionOut{Version: v, P: running[0], F: running[1], S: running[2]}
+		if idx > 0 { // the first version has nothing to be compared with
+			versions[idx].Ch = changes[idx]
+		}
+	}
+
+	timelines := map[string][][4]int{}
+	for sid, byIdx := range deltas {
+		indexes := make([]int, 0, len(byIdx))
+		for idx := range byIdx {
+			indexes = append(indexes, idx)
+		}
+		sort.Ints(indexes)
+		var counts [3]int
+		points := make([][4]int, 0, len(indexes))
+		for _, idx := range indexes {
+			for i := range counts {
+				counts[i] += byIdx[idx][i]
+			}
+			points = append(points, [4]int{idx, counts[0], counts[1], counts[2]})
+		}
+		timelines[sid] = points
+	}
+	return versions, timelines
+}
+
+// writeJSON writes doc compactly and returns a short hash of the content.
+func writeJSON(path string, doc any) (string, error) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(doc); err != nil {
+		return "", err
+	}
+	data := bytes.TrimRight(buf.Bytes(), "\n")
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return "", err
+	}
+	tmp := path + ".tmp"
+	if err := os.WriteFile(tmp, data, 0o644); err != nil {
+		return "", err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return "", err
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:6]), nil
+}
+
+func removeStale(dir string, wanted map[string]bool) error {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if !wanted[entry.Name()] {
+			if err := os.Remove(filepath.Join(dir, entry.Name())); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}
+
+func saveState(state *State, dataDir string, now time.Time) error {
+	assignSlugs(state)
+	versions, timelines := derive(state)
+
+	ids := make([]string, 0, len(state.Units))
+	for id := range state.Units {
+		ids = append(ids, id)
+	}
+	sort.Strings(ids)
+
+	services := map[string]*serviceDoc{}
+	details := map[string]*detailDoc{}
+	for sid := range timelines {
+		head := serviceDoc{Slug: state.Slugs[sid], ID: sid, Name: serviceName(sid), Units: []unitOut{}}
+		services[sid] = &head
+		ops := state.Ops[sid]
+		if ops == nil {
+			ops = []OpCount{}
+		}
+		details[sid] = &detailDoc{Ops: ops, D: map[string]*Detail{}}
+	}
+	for _, id := range ids {
+		unit := state.Units[id]
+		out := unitOut{ID: id, K: unit.Kind, T: unit.T, S: make([]string, len(unit.Services))}
+		for i, sid := range unit.Services {
+			out.S[i] = state.Slugs[sid]
+		}
+		for _, sid := range unit.Services {
+			services[sid].Units = append(services[sid].Units, out)
+			if unit.Detail != nil {
+				details[sid].D[id] = unit.Detail
+			}
+		}
+	}
+
+	sids := make([]string, 0, len(services))
+	for sid := range services {
+		sids = append(sids, sid)
+	}
+	sort.Slice(sids, func(i, j int) bool { return state.Slugs[sids[i]] < state.Slugs[sids[j]] })
+
+	summary := summaryDoc{Schema: dataSchema, Services: []summaryService{}}
+	wanted := map[string]bool{}
+	for _, sid := range sids {
+		doc := services[sid]
+		name := doc.Slug + ".json"
+		wanted[name] = true
+		hash, err := writeJSON(filepath.Join(dataDir, "services", name), doc)
+		if err != nil {
+			return err
+		}
+		detailHash, err := writeJSON(filepath.Join(dataDir, "details", name), details[sid])
+		if err != nil {
+			return err
+		}
+		summary.Services = append(summary.Services, summaryService{
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, T: timelines[sid],
+		})
+	}
+	for _, dir := range []string{"services", "details"} {
+		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
+			return err
+		}
+		if err := removeStale(filepath.Join(dataDir, dir), wanted); err != nil {
+			return err
+		}
+	}
+	if _, err := writeJSON(filepath.Join(dataDir, "summary.json"), summary); err != nil {
+		return err
+	}
+	if versions == nil {
+		versions = []versionOut{}
+	}
+	_, err := writeJSON(filepath.Join(dataDir, "versions.json"), versionsDoc{
+		Schema:      dataSchema,
+		Source:      sourceRepo,
+		GeneratedAt: now.UTC().Format(time.RFC3339),
+		Versions:    versions,
+	})
+	return err
+}
+
+// ---------------------------------------------------------------- score files
+
+type rawStep struct {
+	Key       string `json:"key"`
+	Operation string `json:"operation"`
+	Outcome   string `json:"outcome"`
+	Mismatch  string `json:"mismatch"`
+}
+
+type rawDetail struct {
+	Operation  string          `json:"operation"`
+	Mismatch   string          `json:"mismatch"`
+	FailedStep int             `json:"failedStep"`
+	TotalSteps int             `json:"totalSteps"`
+	Expected   json.RawMessage `json:"expected"`
+	Actual     json.RawMessage `json:"actual"`
+	Steps      []rawStep       `json:"steps"`
+}
+
+type rawUnit struct {
+	UnitID   string    `json:"unitId"`
+	Kind     string    `json:"kind"`
+	Outcome  string    `json:"outcome"`
+	Cause    string    `json:"cause"`
+	Services []string  `json:"services"`
+	Detail   rawDetail `json:"detail"`
+}
+
+type rawScores struct {
+	SchemaVersion int       `json:"schemaVersion"`
+	Commit        string    `json:"commit"`
+	ScoredAt      string    `json:"scoredAt"`
+	Units         []rawUnit `json:"units"`
+}
+
+// readScores parses a score file, gzip-compressed or not.
+func readScores(blob []byte) (*rawScores, error) {
+	if len(blob) >= 2 && blob[0] == 0x1f && blob[1] == 0x8b {
+		reader, err := gzip.NewReader(bytes.NewReader(blob))
+		if err != nil {
+			return nil, err
+		}
+		// Bounded read, so that a crafted archive cannot exhaust memory.
+		unpacked, err := io.ReadAll(io.LimitReader(reader, maxUnpackedBytes+1))
+		if err != nil {
+			return nil, err
+		}
+		if len(unpacked) > maxUnpackedBytes {
+			return nil, fmt.Errorf("score file unpacks to more than %d bytes", maxUnpackedBytes)
+		}
+		blob = unpacked
+	}
+	var scores rawScores
+	if err := json.Unmarshal(blob, &scores); err != nil {
+		return nil, err
+	}
+	if scores.Units == nil {
+		return nil, errors.New("score file has no units")
+	}
+	return &scores, nil
+}
+
+// clip keeps a JSON value as it is when it is short, and a prefix otherwise.
+func clip(raw json.RawMessage) json.RawMessage {
+	if len(raw) == 0 || string(raw) == "null" {
+		return nil
+	}
+	var buf bytes.Buffer
+	if err := json.Compact(&buf, raw); err != nil {
+		return nil
+	}
+	if buf.Len() <= maxDetailValueChars {
+		return buf.Bytes()
+	}
+	runes := []rune(buf.String())
+	if len(runes) > maxDetailValueChars {
+		runes = runes[:maxDetailValueChars]
+	}
+	out, _ := json.Marshal(map[string]string{"truncated": string(runes) + "…"})
+	return out
+}
+
+func stepCode(outcome string) string {
+	switch outcome {
+	case "pass":
+		return "p"
+	case "mismatch":
+		return "m"
+	case "blocked":
+		return "b"
+	default:
+		return "e"
+	}
+}
+
+func compactDetail(raw *rawUnit) *Detail {
+	d := &Detail{Cause: raw.Cause}
+	if raw.Kind == "wire" {
+		d.Op = raw.Detail.Operation
+		d.Mismatch = raw.Detail.Mismatch
+		d.FailedStep = raw.Detail.FailedStep
+		d.TotalSteps = raw.Detail.TotalSteps
+		d.Expected = clip(raw.Detail.Expected)
+		d.Actual = clip(raw.Detail.Actual)
+		steps := raw.Detail.Steps
+		if len(steps) > maxDetailSteps {
+			steps = steps[:maxDetailSteps]
+		}
+		for _, step := range steps {
+			phase, _, _ := strings.Cut(step.Key, "#")
+			row := []string{phase, step.Operation, stepCode(step.Outcome)}
+			if step.Mismatch != "" {
+				row = append(row, step.Mismatch)
+			}
+			d.Steps = append(d.Steps, row)
+		}
+	}
+	if d.empty() {
+		return nil
+	}
+	return d
+}
+
+func dedupe(values []string) []string {
+	seen := map[string]bool{}
+	out := make([]string, 0, len(values))
+	for _, v := range values {
+		if !seen[v] {
+			seen[v] = true
+			out = append(out, v)
+		}
+	}
+	return out
+}
+
+// ingestScores appends one release, which must be newer than all ingested ones.
+func ingestScores(state *State, tag, publishedAt string, scores *rawScores) {
+	if scores.SchemaVersion != 1 {
+		logf("  warning: %s has schemaVersion %d", tag, scores.SchemaVersion)
+	}
+	idx := len(state.Versions)
+	state.Versions = append(state.Versions, Version{
+		Tag: tag, PublishedAt: publishedAt, Commit: scores.Commit, ScoredAt: scores.ScoredAt,
+	})
+
+	for _, unit := range state.Units {
+		unit.Detail = nil
+	}
+	seen := map[string]bool{}
+	ops := map[string]map[string]*OpCount{}
+
+	for i := range scores.Units {
+		raw := &scores.Units[i]
+		if raw.UnitID == "" {
+			logf("  warning: a unit without an id in %s was ignored", tag)
+			continue
+		}
+		if seen[raw.UnitID] {
+			logf("  warning: duplicate unit id %q in %s", raw.UnitID, tag)
+			continue
+		}
+		seen[raw.UnitID] = true
+
+		var code string
+		switch raw.Outcome {
+		case "pass":
+			code = "p"
+		case "fail":
+			code = "f"
+		case "skipped":
+			code = "s"
+		default:
+			logf("  warning: unknown outcome %q for %q; counted as skipped", raw.Outcome, raw.UnitID)
+			code = "s"
+		}
+		kind := "b"
+		if raw.Kind == "wire" {
+			kind = "w"
+		}
+		services := dedupe(raw.Services)
+
+		unit := state.Units[raw.UnitID]
+		if unit == nil {
+			unit = &Unit{Services: services}
+			state.Units[raw.UnitID] = unit
+		} else if len(services) > 0 {
+			unit.Services = services
+		}
+		unit.Kind = kind
+		if unit.lastCode() != code {
+			unit.T = append(unit.T, Point{idx, code})
+		}
+		if code != "p" {
+			unit.Detail = compactDetail(raw)
+		}
+
+		// Step counts can only be attributed when one service is involved.
+		if kind == "w" && len(services) == 1 {
+			bucket := ops[services[0]]
+			if bucket == nil {
+				bucket = map[string]*OpCount{}
+				ops[services[0]] = bucket
+			}
+			for _, step := range raw.Detail.Steps {
+				name := step.Operation
+				if name == "" {
+					name = "?"
+				}
+				count := bucket[name]
+				if count == nil {
+					count = &OpCount{Name: name}
+					bucket[name] = count
+				}
+				if step.Outcome == "pass" {
+					count.Pass++
+				} else {
+					count.Fail++
+				}
+			}
+		}
+	}
+
+	for id, unit := range state.Units {
+		if !seen[id] && unit.lastCode() != absent {
+			unit.T = append(unit.T, Point{idx, absent})
+		}
+	}
+
+	state.Ops = map[string][]OpCount{}
+	for sid, bucket := range ops {
+		list := make([]OpCount, 0, len(bucket))
+		for _, count := range bucket {
+			list = append(list, *count)
+		}
+		sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
+		state.Ops[sid] = list
+	}
+}
+
+// truncate drops the oldest versions so that at most keep remain.
+func truncate(state *State, keep int) {
+	drop := len(state.Versions) - keep
+	if keep <= 0 || drop <= 0 {
+		return
+	}
+	for id, unit := range state.Units {
+		start := absent
+		var rest []Point
+		for _, point := range unit.T {
+			if point.Idx <= drop {
+				start = point.Code
+			} else {
+				rest = append(rest, Point{point.Idx - drop, point.Code})
+			}
+		}
+		var timeline []Point
+		if start != absent {
+			timeline = append(timeline, Point{0, start})
+		}
+		timeline = append(timeline, rest...)
+		if len(timeline) == 0 {
+			delete(state.Units, id)
+		} else {
+			unit.T = timeline
+		}
+	}
+	state.Versions = state.Versions[drop:]
+	logf("dropped the %d oldest version(s) (max-versions=%d)", drop, keep)
+}
+
+// ---------------------------------------------------------------- GitHub
+
+type release struct {
+	Tag         string
+	PublishedAt string
+	AssetURL    string // empty when the score file is not attached
+	Path        string // local file, when read from a directory
+}
+
+var httpClient = &http.Client{Timeout: 3 * time.Minute}
+
+// httpGet fetches a GitHub URL. The token is only ever sent to the API host;
+// Go drops the header when a redirect leaves that host.
+func httpGet(url, accept string, api bool) ([]byte, error) {
+	allowed := false
+	for _, prefix := range allowedURLPrefixes {
+		allowed = allowed || strings.HasPrefix(url, prefix)
+	}
+	if !allowed {
+		return nil, fmt.Errorf("refusing to fetch %q: not a GitHub https URL", url)
+	}
+	var lastErr error
+	for attempt := 0; attempt < 4; attempt++ {
+		if attempt > 0 {
+			time.Sleep(time.Duration(attempt) * 2 * time.Second)
+		}
+		req, err := http.NewRequest(http.MethodGet, url, nil)
+		if err != nil {
+			return nil, err
+		}
+		req.Header.Set("User-Agent", "aws-emulator-evaluation-ingest")
+		if accept != "" {
+			req.Header.Set("Accept", accept)
+		}
+		if api {
+			token := os.Getenv("GH_TOKEN")
+			if token == "" {
+				token = os.Getenv("GITHUB_TOKEN")
+			}
+			if token != "" {
+				req.Header.Set("Authorization", "Bearer "+token)
+			}
+		}
+		resp, err := httpClient.Do(req)
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		body, err := io.ReadAll(io.LimitReader(resp.Body, maxDownloadBytes+1))
+		resp.Body.Close()
+		switch {
+		case err != nil:
+			lastErr = err
+		case resp.StatusCode >= 500:
+			lastErr = fmt.Errorf("HTTP %d", resp.StatusCode)
+		case resp.StatusCode != http.StatusOK:
+			return nil, fmt.Errorf("%s: HTTP %d", url, resp.StatusCode)
+		case len(body) > maxDownloadBytes:
+			return nil, fmt.Errorf("%s is larger than %d bytes", url, maxDownloadBytes)
+		default:
+			return body, nil
+		}
+	}
+	return nil, fmt.Errorf("%s: %w", url, lastErr)
+}
+
+func listReleases(repo string) ([]release, error) {
+	var releases []release
+	for page := 1; ; page++ {
+		body, err := httpGet(
+			fmt.Sprintf("https://api.github.com/repos/%s/releases?per_page=100&page=%d", repo, page),
+			"application/vnd.github+json", true)
+		if err != nil {
+			return nil, err
+		}
+		var batch []struct {
+			TagName     string `json:"tag_name"`
+			PublishedAt string `json:"published_at"`
+			Draft       bool   `json:"draft"`
+			Assets      []struct {
+				Name string `json:"name"`
+				URL  string `json:"browser_download_url"`
+			} `json:"assets"`
+		}
+		if err := json.Unmarshal(body, &batch); err != nil {
+			return nil, err
+		}
+		if len(batch) == 0 {
+			break
+		}
+		for _, rel := range batch {
+			if rel.Draft || rel.PublishedAt == "" {
+				continue
+			}
+			entry := release{Tag: rel.TagName, PublishedAt: rel.PublishedAt}
+			for _, asset := range rel.Assets {
+				if asset.Name == assetName {
+					entry.AssetURL = asset.URL
+				}
+			}
+			releases = append(releases, entry)
+		}
+	}
+	sort.SliceStable(releases, func(i, j int) bool {
+		return releases[i].PublishedAt < releases[j].PublishedAt
+	})
+	return releases, nil
+}
+
+var scoreFileName = regexp.MustCompile(`^(.+?)\.json(\.gz)?$`)
+
+// localReleases reads <tag>.json or <tag>.json.gz files from a directory,
+// for checks on a developer machine.
+func localReleases(dir string) ([]release, error) {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	var releases []release
+	for _, entry := range entries {
+		match := scoreFileName.FindStringSubmatch(entry.Name())
+		if match == nil {
+			continue
+		}
+		path := filepath.Join(dir, entry.Name())
+		blob, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		scores, err := readScores(blob)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		releases = append(releases, release{Tag: match[1], PublishedAt: scores.ScoredAt, Path: path})
+	}
+	sort.SliceStable(releases, func(i, j int) bool {
+		return releases[i].PublishedAt < releases[j].PublishedAt
+	})
+	return releases, nil
+}
+
+// selectNew returns the releases to append, oldest first. It stops at a
+// recent release that is still waiting for its score file.
+func selectNew(releases []release, state *State, now time.Time) []release {
+	known := map[string]bool{}
+	newest := ""
+	for _, v := range state.Versions {
+		known[v.Tag] = true
+		newest = v.PublishedAt
+	}
+	var selected []release
+	for _, rel := range releases {
+		if known[rel.Tag] || rel.PublishedAt <= newest {
+			continue
+		}
+		if rel.AssetURL == "" && rel.Path == "" {
+			published, err := time.Parse(time.RFC3339, rel.PublishedAt)
+			if err == nil && now.Sub(published) < assetGrace {
+				logf("%s: no %s yet; waiting for it", rel.Tag, assetName)
+				break
+			}
+			continue
+		}
+		selected = append(selected, rel)
+	}
+	return selected
+}
+
+// ---------------------------------------------------------------- limits
+
+func checkLimits(root string) error {
+	var total int64
+	count := 0
+	err := filepath.WalkDir(root, func(path string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		info, err := entry.Info()
+		if err != nil {
+			return err
+		}
+		if info.Size() > fileFailBytes {
+			return fmt.Errorf("%s is %d MB; GitHub allows 100 MB per file", path, info.Size()>>20)
+		}
+		total += info.Size()
+		count++
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	logf("%s: %d files, %.1f MB", root, count, float64(total)/1e6)
+	if total > siteFailBytes {
+		return fmt.Errorf("%s is %d MB, too close to the 1 GB GitHub Pages limit; "+
+			"set -max-versions to keep fewer versions", root, total>>20)
+	}
+	if total > siteWarnBytes {
+		fmt.Printf("::warning::%s is %d MB; the GitHub Pages limit is 1 GB. Consider setting MAX_VERSIONS.\n",
+			root, total>>20)
+	}
+	return nil
+}
+
+var outputUnsafe = regexp.MustCompile(`[^A-Za-z0-9._-]`)
+
+func setOutput(name, value string) error {
+	target := os.Getenv("GITHUB_OUTPUT")
+	if target == "" {
+		return nil
+	}
+	file, err := os.OpenFile(target, os.O_APPEND|os.O_WRONLY|os.O_CREATE, 0o644)
+	if err != nil {
+		return err
+	}
+	defer file.Close()
+	_, err = fmt.Fprintf(file, "%s=%s\n", name, value)
+	return err
+}
+
+// ---------------------------------------------------------------- entry point
+
+func run() error {
+	dataDir := flag.String("data-dir", "site/data", "directory of the generated data")
+	repo := flag.String("repo", sourceRepo, "repository whose releases are ingested")
+	rebuild := flag.Bool("rebuild", false, "discard existing data")
+	maxVersions := flag.Int("max-versions", 0, "keep only the newest N versions (0 = all)")
+	limit := flag.Int("limit", 0, "ingest at most N new releases in this run (0 = all)")
+	scoresDir := flag.String("scores-dir", "", "read <tag>.json(.gz) files instead of GitHub")
+	checkSize := flag.String("check-size", "", "directory to check against the size limits")
+	flag.Parse()
+
+	state := newState()
+	if !*rebuild {
+		loaded, err := loadState(*dataDir)
+		if err != nil {
+			return err
+		}
+		state = loaded
+	}
+
+	var releases []release
+	var err error
+	if *scoresDir != "" {
+		releases, err = localReleases(*scoresDir)
+	} else {
+		releases, err = listReleases(*repo)
+	}
+	if err != nil {
+		return err
+	}
+
+	fresh := selectNew(releases, state, time.Now())
+	if *maxVersions > 0 && len(fresh) > *maxVersions {
+		fresh = fresh[len(fresh)-*maxVersions:]
+	}
+	if *limit > 0 && len(fresh) > *limit {
+		fresh = fresh[:*limit]
+	}
+
+	logf("%d version(s) ingested, %d new", len(state.Versions), len(fresh))
+	for i, rel := range fresh {
+		logf("[%d/%d] %s", i+1, len(fresh), rel.Tag)
+		var blob []byte
+		if rel.Path != "" {
+			blob, err = os.ReadFile(rel.Path)
+		} else {
+			blob, err = httpGet(rel.AssetURL, "", false)
+		}
+		if err != nil {
+			return err
+		}
+		scores, err := readScores(blob)
+		if err != nil {
+			return fmt.Errorf("%s: %w", rel.Tag, err)
+		}
+		ingestScores(state, rel.Tag, rel.PublishedAt, scores)
+	}
+
+	before := len(state.Versions)
+	truncate(state, *maxVersions)
+	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
+	_, statErr := os.Stat(filepath.Join(*dataDir, "versions.json"))
+	if changed || statErr != nil {
+		if err := saveState(state, *dataDir, time.Now()); err != nil {
+			return err
+		}
+	}
+
+	root := *checkSize
+	if root == "" {
+		root = *dataDir
+	}
+	if err := checkLimits(root); err != nil {
+		return err
+	}
+	latest := ""
+	if len(state.Versions) > 0 {
+		latest = state.Versions[len(state.Versions)-1].Tag
+	}
+	// The tag comes from another repository; keep it harmless in step outputs.
+	latest = outputUnsafe.ReplaceAllString(latest, "_")
+	if err := setOutput("changed", fmt.Sprint(changed)); err != nil {
+		return err
+	}
+	return setOutput("latest", latest)
+}
+
+func main() {
+	if err := run(); err != nil {
+		fmt.Fprintln(os.Stderr, "ingest:", err)
+		os.Exit(1)
+	}
+}

@@ -1,0 +1,278 @@
+package main
+
+import (
+	"bytes"
+	"compress/gzip"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"sort"
+	"strings"
+	"testing"
+	"time"
+)
+
+const (
+	ddb = "com.amazonaws.dynamodb#DynamoDB_20120810"
+	s3  = "com.amazonaws.s3#AmazonS3"
+)
+
+func check(id, outcome string, services ...string) rawUnit {
+	return rawUnit{UnitID: id, Kind: "behavioral", Outcome: outcome, Services: services}
+}
+
+func wire(id, outcome string, steps []rawStep, services ...string) rawUnit {
+	unit := rawUnit{UnitID: id, Kind: "wire", Outcome: outcome, Services: services}
+	unit.Detail = rawDetail{Operation: "Op", Steps: steps, TotalSteps: len(steps)}
+	if outcome == "fail" {
+		unit.Detail.Mismatch = "status"
+		unit.Detail.FailedStep = 1
+		unit.Detail.Expected = json.RawMessage(`{"status": 200}`)
+		unit.Detail.Actual = json.RawMessage(`{"status": 501}`)
+	}
+	return unit
+}
+
+var (
+	v1 = []rawUnit{
+		check("a", "pass", ddb),
+		check("b", "fail", ddb),
+		check("c", "pass", ddb, s3),
+		check("gone", "pass", s3),
+	}
+	v2 = []rawUnit{
+		check("a", "fail", ddb),
+		check("b", "pass", ddb),
+		check("c", "pass", ddb, s3),
+		check("new", "skipped", s3),
+		wire("w", "fail", []rawStep{
+			{Key: "setup#1", Operation: "CreateBucket", Outcome: "pass"},
+			{Key: "task#2", Operation: "PutObject", Outcome: "mismatch", Mismatch: "status"},
+		}, s3),
+	}
+	v3 = append(append([]rawUnit{}, v2[:4]...), check("gone", "pass", s3))
+)
+
+func tag(n int) string       { return "v" + string(rune(48+n)) }
+func published(n int) string { return "2026-01-0" + string(rune('0'+n)) + "T01:00:00Z" }
+
+func build(versions ...[]rawUnit) *State {
+	state := newState()
+	for i, units := range versions {
+		ingestScores(state, tag(i+1), published(i+1), &rawScores{SchemaVersion: 1, Units: units})
+	}
+	return state
+}
+
+func eq(t *testing.T, got, want any) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestChangePoints(t *testing.T) {
+	state := build(v1, v2, v3)
+	eq(t, state.Units["a"].T, []Point{{0, "p"}, {1, "f"}})
+	eq(t, state.Units["c"].T, []Point{{0, "p"}})
+	eq(t, state.Units["gone"].T, []Point{{0, "p"}, {1, "-"}, {2, "p"}})
+	eq(t, state.Units["new"].T, []Point{{1, "s"}})
+	eq(t, state.Units["w"].T, []Point{{1, "f"}, {2, "-"}})
+}
+
+func TestTotalsAndChanges(t *testing.T) {
+	versions, timelines := derive(build(v1, v2, v3))
+	var totals [][3]int
+	for _, v := range versions {
+		totals = append(totals, [3]int{v.P, v.F, v.S})
+	}
+	eq(t, totals, [][3]int{{3, 1, 0}, {2, 2, 1}, {3, 1, 1}})
+	// fixed, regressed, added, removed
+	eq(t, versions[0].Ch, [4]int{0, 0, 0, 0})
+	eq(t, versions[1].Ch, [4]int{1, 1, 2, 1})
+	eq(t, versions[2].Ch, [4]int{0, 0, 1, 1})
+	// A check spanning two services counts in both; a service gets a point
+	// whenever one of its checks changed, even if the counts stay the same.
+	eq(t, timelines[ddb], [][4]int{{0, 2, 1, 0}, {1, 2, 1, 0}})
+	eq(t, timelines[s3], [][4]int{{0, 2, 0, 0}, {1, 1, 1, 1}, {2, 2, 0, 1}})
+}
+
+func TestDetailAndOperationsFollowLatest(t *testing.T) {
+	state := build(v1, v2)
+	detail := state.Units["w"].Detail
+	eq(t, detail.Mismatch, "status")
+	eq(t, string(detail.Expected), `{"status":200}`)
+	eq(t, detail.Steps[1], []string{"task", "PutObject", "m", "status"})
+	eq(t, state.Ops[s3], []OpCount{{"CreateBucket", 1, 0}, {"PutObject", 0, 1}})
+	if state.Units["b"].Detail != nil {
+		t.Fatal("a passing check must not keep a failure detail")
+	}
+
+	state = build(v1, v2, v3)
+	if state.Units["w"].Detail != nil {
+		t.Fatal("detail of a removed check must be dropped")
+	}
+	eq(t, len(state.Ops), 0)
+}
+
+func readAll(t *testing.T, dir string) map[string]string {
+	t.Helper()
+	files := map[string]string{}
+	err := filepath.WalkDir(dir, func(path string, entry os.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		data, err := os.ReadFile(path)
+		rel, _ := filepath.Rel(dir, path)
+		files[filepath.ToSlash(rel)] = string(data)
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return files
+}
+
+func TestIncrementalEqualsRebuild(t *testing.T) {
+	now := time.Date(2026, 1, 4, 0, 0, 0, 0, time.UTC)
+	incremental := filepath.Join(t.TempDir(), "inc")
+	if err := saveState(build(v1, v2), incremental, now); err != nil {
+		t.Fatal(err)
+	}
+	state, err := loadState(incremental)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ingestScores(state, tag(3), published(3), &rawScores{SchemaVersion: 1, Units: v3})
+	if err := saveState(state, incremental, now); err != nil {
+		t.Fatal(err)
+	}
+
+	full := filepath.Join(t.TempDir(), "full")
+	if err := saveState(build(v1, v2, v3), full, now); err != nil {
+		t.Fatal(err)
+	}
+	got, want := readAll(t, incremental), readAll(t, full)
+	eq(t, got, want)
+
+	var names []string
+	for name := range got {
+		names = append(names, name)
+	}
+	sort.Strings(names)
+	eq(t, names, []string{"details/dynamodb.json", "details/s3.json", "services/dynamodb.json",
+		"services/s3.json", "summary.json", "versions.json"})
+}
+
+func TestHashesTrackContent(t *testing.T) {
+	now := time.Now()
+	hashes := func(state *State) map[string][2]string {
+		dir := t.TempDir()
+		if err := saveState(state, dir, now); err != nil {
+			t.Fatal(err)
+		}
+		var summary summaryDoc
+		if err := readJSON(filepath.Join(dir, "summary.json"), &summary); err != nil {
+			t.Fatal(err)
+		}
+		out := map[string][2]string{}
+		for _, svc := range summary.Services {
+			out[svc.Slug] = [2]string{svc.H, svc.DH}
+		}
+		return out
+	}
+	before, after := hashes(build(v1, v2)), hashes(build(v1, v2, v3))
+	// Nothing about DynamoDB changed in v3, so its files keep their hashes
+	// and browsers keep their cached copies.
+	eq(t, after["dynamodb"], before["dynamodb"])
+	if after["s3"] == before["s3"] {
+		t.Fatal("s3 changed in v3, so its hashes must change")
+	}
+}
+
+func TestTruncate(t *testing.T) {
+	state := build(v1, v2, v3)
+	truncate(state, 2)
+	eq(t, []string{state.Versions[0].Tag, state.Versions[1].Tag}, []string{"v2", "v3"})
+	eq(t, state.Units["a"].T, []Point{{0, "f"}})
+	eq(t, state.Units["gone"].T, []Point{{1, "p"}})
+	eq(t, state.Units["w"].T, []Point{{0, "f"}, {1, "-"}})
+	versions, _ := derive(state)
+	eq(t, [][3]int{{versions[0].P, versions[0].F, versions[0].S}, {versions[1].P, versions[1].F, versions[1].S}},
+		[][3]int{{2, 2, 1}, {3, 1, 1}})
+}
+
+func TestSelectNewWaitsForMissingAsset(t *testing.T) {
+	state := build(v1)
+	now := time.Date(2026, 1, 3, 2, 0, 0, 0, time.UTC)
+	releases := []release{
+		{Tag: "v1", PublishedAt: "2026-01-01T01:00:00Z", AssetURL: "u"},
+		{Tag: "old-no-asset", PublishedAt: "2026-01-02T01:00:00Z"},
+		{Tag: "v2", PublishedAt: "2026-01-02T02:00:00Z", AssetURL: "u"},
+		{Tag: "fresh-no-asset", PublishedAt: "2026-01-03T01:00:00Z"},
+		{Tag: "v3", PublishedAt: "2026-01-03T01:30:00Z", AssetURL: "u"},
+	}
+	var tags []string
+	for _, rel := range selectNew(releases, state, now) {
+		tags = append(tags, rel.Tag)
+	}
+	eq(t, tags, []string{"v2"})
+}
+
+func TestSlugsAreSafeUniqueAndStable(t *testing.T) {
+	eq(t, slugBase("com.amazonaws.dynamodb#DynamoDB_20120810"), "dynamodb")
+	// A hostile id must not be able to escape the data directory.
+	eq(t, slugBase("com.amazonaws.../../Etc/Passwd#X"), "etc-passwd")
+	eq(t, slugBase("#"), "service")
+
+	state := build([]rawUnit{check("x", "pass", "com.amazonaws.s3#Other"), check("y", "pass", s3)})
+	assignSlugs(state)
+	eq(t, state.Slugs, map[string]string{s3: "s3", "com.amazonaws.s3#Other": "s3-2"})
+	ingestScores(state, tag(2), published(2),
+		&rawScores{SchemaVersion: 1, Units: []rawUnit{check("z", "pass", "com.amazonaws.s3#Aaa")}})
+	assignSlugs(state)
+	eq(t, state.Slugs[s3], "s3")
+	eq(t, state.Slugs["com.amazonaws.s3#Other"], "s3-2")
+	eq(t, state.Slugs["com.amazonaws.s3#Aaa"], "s3-3")
+}
+
+func TestReadScores(t *testing.T) {
+	plain := []byte(`{"schemaVersion":1,"commit":"abc","units":[{"unitId":"a","kind":"wire",` +
+		`"outcome":"fail","cause":null,"services":["x#Y"],"detail":{"steps":[]}}]}`)
+	var packed bytes.Buffer
+	writer := gzip.NewWriter(&packed)
+	writer.Write(plain)
+	writer.Close()
+	for _, blob := range [][]byte{plain, packed.Bytes()} {
+		scores, err := readScores(blob)
+		if err != nil {
+			t.Fatal(err)
+		}
+		eq(t, scores.Units[0].UnitID, "a")
+	}
+	if _, err := readScores([]byte(`{"schemaVersion":1}`)); err == nil {
+		t.Fatal("a score file without units must be rejected")
+	}
+}
+
+func TestClip(t *testing.T) {
+	eq(t, string(clip(json.RawMessage(`{ "a": 1 }`))), `{"a":1}`)
+	eq(t, clip(json.RawMessage(`null`)), json.RawMessage(nil))
+	long := clip(json.RawMessage(`"` + strings.Repeat("あ", 2000) + `"`))
+	var decoded map[string]string
+	if err := json.Unmarshal(long, &decoded); err != nil {
+		t.Fatal(err)
+	}
+	if n := len([]rune(decoded["truncated"])); n != maxDetailValueChars+1 {
+		t.Fatalf("truncated to %d runes", n)
+	}
+}
+
+func TestHTTPGetRefusesOtherHosts(t *testing.T) {
+	for _, url := range []string{"http://github.com/x", "https://example.com/x", "file:///etc/passwd"} {
+		if _, err := httpGet(url, "", false); err == nil {
+			t.Fatalf("%s must be refused", url)
+		}
+	}
+}

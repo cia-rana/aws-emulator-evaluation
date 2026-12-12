@@ -1,0 +1,91 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <title>AWS Emulator Evaluation</title>
+  <script src="assets/boot.js"></script>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Skip to main content</a>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="./" data-i18n="site.title">AWS Emulator Evaluation</a>
+      <nav aria-label="Main" data-i18n-aria-label="nav.main">
+        <ul>
+          <li><a href="./" data-i18n="nav.overview">Overview</a></li>
+          <li><a href="diff.html" aria-current="page" data-i18n="nav.compare">Compare versions</a></li>
+        </ul>
+      </nav>
+      <div class="prefs">
+        <label><span data-i18n="pref.lang">Language</span>
+          <select id="lang">
+            <option value="en" lang="en">English</option>
+            <option value="ja" lang="ja">日本語</option>
+          </select>
+        </label>
+        <label><span data-i18n="pref.theme">Theme</span>
+          <select id="theme">
+            <option value="auto" data-i18n="theme.auto">Auto</option>
+            <option value="light" data-i18n="theme.light">Light</option>
+            <option value="dark" data-i18n="theme.dark">Dark</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <h1 data-i18n="diff.h1">Compare versions</h1>
+    <p class="lede" data-i18n="diff.lede"></p>
+    <p id="loading" class="muted" data-i18n="loading">Loading…</p>
+    <noscript><p class="notice">This page needs JavaScript to show the evaluation data. / 評価データの表示には JavaScript が必要です。</p></noscript>
+
+    <div class="controls" data-app>
+      <label class="field"><span data-i18n="diff.from">From</span>
+        <select id="from"></select>
+      </label>
+      <button id="swap" type="button" data-i18n="diff.swap">Swap versions</button>
+      <label class="field"><span data-i18n="diff.to">To</span>
+        <select id="to"></select>
+      </label>
+    </div>
+    <p id="same" class="notice" data-app data-i18n="diff.same" hidden></p>
+
+    <div id="content" data-app>
+      <section aria-labelledby="h-overall">
+        <h2 id="h-overall" data-i18n="diff.overall">Overall</h2>
+        <dl id="tiles" class="tiles"></dl>
+      </section>
+
+      <section aria-labelledby="h-changes">
+        <h2 id="h-changes" data-i18n="diff.changes">Changed checks</h2>
+        <div id="changes"></div>
+      </section>
+
+      <section aria-labelledby="h-services">
+        <h2 id="h-services" data-i18n="diff.services">Changes by service</h2>
+        <div id="services"></div>
+      </section>
+    </div>
+  </main>
+
+  <div id="live" class="sr-only" role="status" aria-live="polite"></div>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><span data-i18n="footer.source">Scores come from the release assets of</span>
+        <a href="https://github.com/aws/aws-emulator">aws/aws-emulator</a>.
+        <span data-i18n="footer.unofficial">This is an unofficial site.</span>
+        <span id="generated"></span></p>
+    </div>
+  </footer>
+
+  <script src="assets/i18n.js"></script>
+  <script src="assets/common.js"></script>
+  <script src="assets/diff.js"></script>
+</body>
+</html>

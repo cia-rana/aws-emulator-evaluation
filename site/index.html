@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="strict-origin-when-cross-origin">
+  <meta name="description" content="Support status of each AWS service in AWS Emulator, by release.">
+  <title>AWS Emulator Evaluation</title>
+  <script src="assets/boot.js"></script>
+  <link rel="stylesheet" href="assets/style.css">
+</head>
+<body>
+  <a class="skip" href="#main" data-i18n="skip">Skip to main content</a>
+  <header class="site-header">
+    <div class="wrap header-row">
+      <a class="brand" href="./" data-i18n="site.title">AWS Emulator Evaluation</a>
+      <nav aria-label="Main" data-i18n-aria-label="nav.main">
+        <ul>
+          <li><a href="./" aria-current="page" data-i18n="nav.overview">Overview</a></li>
+          <li><a href="diff.html" data-i18n="nav.compare">Compare versions</a></li>
+        </ul>
+      </nav>
+      <div class="prefs">
+        <label><span data-i18n="pref.lang">Language</span>
+          <select id="lang">
+            <option value="en" lang="en">English</option>
+            <option value="ja" lang="ja">日本語</option>
+          </select>
+        </label>
+        <label><span data-i18n="pref.theme">Theme</span>
+          <select id="theme">
+            <option value="auto" data-i18n="theme.auto">Auto</option>
+            <option value="light" data-i18n="theme.light">Light</option>
+            <option value="dark" data-i18n="theme.dark">Dark</option>
+          </select>
+        </label>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="wrap" tabindex="-1">
+    <h1 data-i18n="index.h1">AWS Emulator support status</h1>
+    <p class="lede" data-i18n="index.lede"></p>
+    <p id="loading" class="muted" data-i18n="loading">Loading…</p>
+    <noscript><p class="notice">This page needs JavaScript to show the evaluation data. / 評価データの表示には JavaScript が必要です。</p></noscript>
+
+    <section data-app aria-labelledby="h-summary">
+      <div class="section-head">
+        <h2 id="h-summary" data-i18n="summary.h2">Summary</h2>
+        <label class="field"><span data-i18n="version.label">Version</span>
+          <select id="version"></select>
+        </label>
+      </div>
+      <p id="version-meta" class="muted"></p>
+      <dl id="tiles" class="tiles"></dl>
+      <div id="overall"></div>
+      <div id="since"></div>
+    </section>
+
+    <section data-app aria-labelledby="h-trend">
+      <h2 id="h-trend" data-i18n="trend.h2">Pass rate over time</h2>
+      <p class="muted" data-i18n="trend.hint"></p>
+      <div id="trend"></div>
+    </section>
+
+    <section data-app aria-labelledby="h-services">
+      <h2 id="h-services" data-i18n="services.h2">Services</h2>
+      <div class="controls">
+        <label class="field"><span data-i18n="services.filter">Filter services</span>
+          <input id="filter" type="search" autocomplete="off" data-i18n-placeholder="services.filter.ph">
+        </label>
+        <label class="field"><span data-i18n="services.show">Show</span>
+          <select id="show">
+            <option value="all" data-i18n="services.show.all">All services</option>
+            <option value="failing" data-i18n="services.show.failing">With failures</option>
+            <option value="passing" data-i18n="services.show.passing">Fully passing</option>
+          </select>
+        </label>
+        <span id="services-count" class="muted"></span>
+      </div>
+      <div id="services"></div>
+    </section>
+  </main>
+
+  <div id="live" class="sr-only" role="status" aria-live="polite"></div>
+  <footer class="site-footer">
+    <div class="wrap">
+      <p><span data-i18n="footer.source">Scores come from the release assets of</span>
+        <a href="https://github.com/aws/aws-emulator">aws/aws-emulator</a>.
+        <span data-i18n="footer.unofficial">This is an unofficial site.</span>
+        <span id="generated"></span></p>
+    </div>
+  </footer>
+
+  <script src="assets/i18n.js"></script>
+  <script src="assets/common.js"></script>
+  <script src="assets/index.js"></script>
+</body>
+</html>

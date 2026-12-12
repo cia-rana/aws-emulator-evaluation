@@ -1,0 +1,149 @@
+// Overview page: summary for one version and the table of contents of services.
+(function () {
+  "use strict";
+  const { el } = App;
+  const $ = (id) => document.getElementById(id);
+
+  let idx = 0;
+  let announceTimer = null;
+  const sort = { key: "slug", dir: "asc" };
+
+  function setVersion(next) {
+    idx = next;
+    App.setParams({ v: idx === App.latest ? null : App.versions[idx].tag });
+    App.render();
+  }
+
+  function serviceRows() {
+    return App.services
+      .map((svc) => {
+        const [p, f, s] = App.countsAt(svc.t, idx);
+        return { slug: svc.slug, name: svc.name, p, f, s, total: p + f + s, rate: App.rate(p, f, s) };
+      })
+      .filter((row) => row.total > 0);
+  }
+
+  function renderSummary(rows) {
+    const v = App.versions[idx];
+    App.fillVersions($("version"), idx);
+
+    const meta = $("version-meta");
+    meta.textContent = "";
+    meta.append(App.t("version.published", { date: App.date(v.publishedAt) }));
+    if (v.commit) {
+      meta.append(" · ", App.t("version.commit"), " ",
+        el("a", { href: App.commitUrl(v.commit) }, el("code", { text: v.commit.slice(0, 7) })));
+    }
+    meta.append(" · ", el("a", { href: App.releaseUrl(v.tag), text: App.t("version.release") }));
+
+    const tiles = $("tiles");
+    tiles.textContent = "";
+    tiles.append(
+      App.tile(App.t("stat.rate"), App.pct(App.rate(v.p, v.f, v.s)), null, "tile-hero"),
+      App.tile(App.t("stat.passed"), App.num(v.p)),
+      App.tile(App.t("stat.failed"), App.num(v.f)),
+      App.tile(App.t("stat.skipped"), App.num(v.s)),
+      App.tile(App.t("stat.units"), App.num(v.p + v.f + v.s)),
+      App.tile(App.t("stat.services"), App.num(rows.length))
+    );
+
+    const overall = $("overall");
+    overall.textContent = "";
+    const bar = App.bar(v.p, v.f, v.s);
+    bar.classList.add("bar-large");
+    overall.append(bar, el("ul", { class: "legend" },
+      ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))));
+
+    const since = $("since");
+    since.textContent = "";
+    if (idx === 0) {
+      since.append(el("p", { class: "muted", text: App.t("since.first") }));
+      return;
+    }
+    const prev = App.versions[idx - 1].tag;
+    const names = ["fixed", "regressed", "added", "removed"];
+    if (v.ch.every((n) => n === 0)) {
+      since.append(el("p", { class: "muted", text: App.t("since.none", { tag: prev }) }));
+      return;
+    }
+    since.append(
+      el("h3", { text: App.t("since.h3", { tag: prev }) }),
+      el("ul", { class: "chips" },
+        ...names.map((name, i) =>
+          el("li", {}, App.t("change." + name), el("strong", { text: App.num(v.ch[i]) })))),
+      el("p", {}, el("a", { href: App.href("diff.html", { from: prev, to: v.tag }),
+        text: App.t("since.link") }))
+    );
+  }
+
+  function renderTrend() {
+    const points = App.versions.map((v) => ({
+      tag: v.tag, rate: App.rate(v.p, v.f, v.s), p: v.p, f: v.f, s: v.s,
+    }));
+    App.trend($("trend"), points, { selected: idx, onSelect: setVersion });
+  }
+
+  function renderServices(rows, announce) {
+    const query = $("filter").value.trim().toLowerCase();
+    const show = $("show").value;
+    const tag = App.versions[idx].tag;
+    const visible = rows.filter((row) => {
+      if (show === "failing" && row.f === 0) return false;
+      if (show === "passing" && row.f > 0) return false;
+      return !query || row.slug.includes(query) || row.name.toLowerCase().includes(query);
+    });
+
+    const countText = App.t("services.count", { n: App.num(visible.length), total: App.num(rows.length) });
+    $("services-count").textContent = countText;
+    if (announce) {
+      clearTimeout(announceTimer);
+      announceTimer = setTimeout(() => App.announce(countText), 400);
+    }
+
+    const target = $("services");
+    target.textContent = "";
+    if (visible.length === 0) {
+      target.append(el("p", { class: "muted", text: App.t("services.empty") }));
+      return;
+    }
+    target.append(App.table({
+      caption: App.t("services.caption", { tag }),
+      rowHeader: "slug",
+      state: sort,
+      rows: visible,
+      columns: [
+        {
+          key: "slug", label: App.t("col.service"), value: (r) => r.slug,
+          cell: (r) => el("span", {},
+            el("a", { href: App.href("service.html", { s: r.slug, v: idx === App.latest ? null : tag }),
+              text: r.slug }),
+            el("span", { class: "svc-name", text: r.name })),
+        },
+        {
+          key: "rate", label: App.t("col.rate"), num: true, value: (r) => r.rate,
+          cell: (r) => el("span", { class: "rate-cell" }, App.bar(r.p, r.f, r.s),
+            el("span", { class: "pct", text: App.pct(r.rate) })),
+        },
+        { key: "p", label: App.t("col.passed"), num: true, value: (r) => r.p, cell: (r) => App.num(r.p) },
+        { key: "f", label: App.t("col.failed"), num: true, value: (r) => r.f, cell: (r) => App.num(r.f) },
+        { key: "s", label: App.t("col.skipped"), num: true, value: (r) => r.s, cell: (r) => App.num(r.s) },
+        { key: "total", label: App.t("col.total"), num: true, value: (r) => r.total,
+          cell: (r) => App.num(r.total) },
+      ],
+    }));
+  }
+
+  App.start(async () => {
+    idx = App.versionParam("v", App.latest);
+    $("version").addEventListener("change", (event) => setVersion(App.tagIndex.get(event.target.value)));
+    $("filter").addEventListener("input", () => renderServices(serviceRows(), true));
+    $("show").addEventListener("change", () => renderServices(serviceRows(), true));
+    App.onRender(() => {
+      document.title = App.t("site.title");
+      const rows = serviceRows();
+      renderSummary(rows);
+      renderTrend();
+      renderServices(rows, false);
+    });
+  });
+})();

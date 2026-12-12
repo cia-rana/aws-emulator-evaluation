@@ -1,0 +1,9 @@
+version: 2
+updates:
+  # Proposes newer action tags. After merging one, run `mise run lock` so that
+  # .github/workflows/actions.lock pins the new commits; the "Verify lockfile"
+  # workflow fails until it does.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

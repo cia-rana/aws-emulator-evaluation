@@ -1,0 +1,599 @@
+// Shared helpers: i18n, preferences, data access, and small UI builders.
+(function () {
+  "use strict";
+
+  const App = (window.App = {});
+  const root = document.documentElement;
+  const SOURCE_URL = "https://github.com/aws/aws-emulator";
+
+  // ---------------------------------------------------------------- i18n
+
+  App.lang = root.lang === "ja" ? "ja" : "en";
+
+  App.t = function (key, vars) {
+    let text = window.I18N[App.lang][key];
+    if (text === undefined) text = window.I18N.en[key];
+    if (text === undefined) return key;
+    if (!vars) return text;
+    return text.replace(/\{(\w+)\}/g, (m, name) => (name in vars ? vars[name] : m));
+  };
+
+  const renderers = [];
+  /** Register a function that redraws everything language-dependent on the page. */
+  App.onRender = (fn) => renderers.push(fn);
+
+  function applyStaticText() {
+    document.querySelectorAll("[data-i18n]").forEach((node) => {
+      node.textContent = App.t(node.dataset.i18n);
+    });
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((node) => {
+      node.placeholder = App.t(node.dataset.i18nPlaceholder);
+    });
+    document.querySelectorAll("[data-i18n-aria-label]").forEach((node) => {
+      node.setAttribute("aria-label", App.t(node.dataset.i18nAriaLabel));
+    });
+  }
+
+  App.render = function () {
+    applyStaticText();
+    renderers.forEach((fn) => fn());
+  };
+
+  function store(key, value) {
+    try {
+      if (value === null) localStorage.removeItem(key);
+      else localStorage.setItem(key, value);
+    } catch (e) {
+      /* preferences simply do not persist */
+    }
+  }
+
+  function initPreferences() {
+    const lang = document.getElementById("lang");
+    if (lang) {
+      lang.value = App.lang;
+      lang.addEventListener("change", () => {
+        App.lang = lang.value === "ja" ? "ja" : "en";
+        root.lang = App.lang;
+        store("lang", App.lang);
+        if (App.params.has("lang")) App.setParams({ lang: null });
+        App.render();
+      });
+    }
+    const theme = document.getElementById("theme");
+    if (theme) {
+      theme.value = root.getAttribute("data-theme") || "auto";
+      theme.addEventListener("change", () => {
+        if (theme.value === "auto") {
+          root.removeAttribute("data-theme");
+          store("theme", null);
+        } else {
+          root.setAttribute("data-theme", theme.value);
+          store("theme", theme.value);
+        }
+      });
+    }
+  }
+
+  // ---------------------------------------------------------------- DOM
+
+  App.el = function (tag, attrs, ...children) {
+    const node = document.createElement(tag);
+    for (const [name, value] of Object.entries(attrs || {})) {
+      if (value === null || value === undefined || value === false) continue;
+      if (name === "class") node.className = value;
+      // Set through the CSSOM so that a strict style-src policy does not block it.
+      else if (name === "style") node.style.cssText = value;
+      else if (name === "text") node.textContent = value;
+      else if (name.startsWith("on")) node.addEventListener(name.slice(2), value);
+      else node.setAttribute(name, value === true ? "" : value);
+    }
+    for (const child of children.flat(Infinity)) {
+      if (child !== null && child !== undefined && child !== false) node.append(child);
+    }
+    return node;
+  };
+  const el = App.el;
+
+  App.announce = function (message) {
+    const live = document.getElementById("live");
+    if (live) live.textContent = message;
+  };
+
+  App.showError = function (key) {
+    const main = document.getElementById("main");
+    main.querySelectorAll("[data-app]").forEach((n) => n.remove());
+    main.append(el("p", { class: "notice", role: "alert", "data-i18n": key, text: App.t(key) }));
+  };
+
+  // ---------------------------------------------------------------- URL
+
+  App.params = new URLSearchParams(location.search);
+
+  App.setParams = function (changes) {
+    for (const [name, value] of Object.entries(changes)) {
+      if (value === null || value === undefined || value === "") App.params.delete(name);
+      else App.params.set(name, value);
+    }
+    const query = App.params.toString();
+    history.replaceState(null, "", location.pathname + (query ? "?" + query : ""));
+  };
+
+  App.href = function (page, params) {
+    const query = new URLSearchParams();
+    for (const [name, value] of Object.entries(params || {})) {
+      if (value !== null && value !== undefined && value !== "") query.set(name, value);
+    }
+    const text = query.toString();
+    return page + (text ? "?" + text : "");
+  };
+
+  // ---------------------------------------------------------------- data
+
+  async function getJSON(url) {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(url + ": HTTP " + response.status);
+    return response.json();
+  }
+
+  App.loadCore = async function () {
+    const [versions, summary] = await Promise.all([
+      getJSON("data/versions.json"),
+      getJSON("data/summary.json"),
+    ]);
+    App.meta = versions;
+    App.versions = versions.versions;
+    App.services = summary.services;
+    App.tagIndex = new Map(App.versions.map((v, i) => [v.tag, i]));
+    App.latest = App.versions.length - 1;
+    const footer = document.getElementById("generated");
+    if (footer) footer.dataset.date = versions.generatedAt;
+  };
+
+  // Service files are addressed by content hash (from summary.json) and kept in
+  // Cache Storage, so a file is downloaded again only when its content changed.
+  const DATA_CACHE = "data-v1";
+  const pending = new Map();
+
+  async function getHashed(path, hash) {
+    const url = path + "?h=" + encodeURIComponent(hash);
+    let cache = null;
+    try {
+      cache = await caches.open(DATA_CACHE);
+      const hit = await cache.match(url);
+      if (hit) return hit.json();
+    } catch (e) {
+      cache = null; // not available (e.g. private mode); fall back to the network
+    }
+    const response = await fetch(url);
+    if (!response.ok) throw new Error(url + ": HTTP " + response.status);
+    if (cache) {
+      const copy = response.clone();
+      // Replace older versions of the same file; failures here only cost bandwidth later.
+      cache.keys()
+        .then((keys) => Promise.all(keys
+          .filter((req) => new URL(req.url).pathname.endsWith("/" + path))
+          .map((req) => cache.delete(req))))
+        .then(() => cache.put(url, copy))
+        .catch(() => {});
+    }
+    return response.json();
+  }
+
+  function loadHashed(kind, hashKey, slug) {
+    const id = kind + "/" + slug;
+    if (!pending.has(id)) {
+      const svc = App.services.find((s) => s.slug === slug);
+      const promise = svc
+        ? getHashed("data/" + kind + "/" + encodeURIComponent(slug) + ".json", svc[hashKey])
+        : Promise.reject(new Error("unknown service " + slug));
+      promise.catch(() => pending.delete(id));
+      pending.set(id, promise);
+    }
+    return pending.get(id);
+  }
+
+  /** Checks of a service with their outcome change points. */
+  App.loadService = (slug) => loadHashed("services", "h", slug);
+  /** Failure details and per-operation counts; only fetched when someone opens them. */
+  App.loadDetails = (slug) => loadHashed("details", "dh", slug);
+
+  /** Index of the version named by a URL parameter, or the fallback. */
+  App.versionParam = function (name, fallback) {
+    const tag = App.params.get(name);
+    return tag !== null && App.tagIndex.has(tag) ? App.tagIndex.get(tag) : fallback;
+  };
+
+  /** [passed, failed, skipped] of a service timeline at a version. */
+  App.countsAt = function (timeline, idx) {
+    let found = null;
+    for (const point of timeline) {
+      if (point[0] > idx) break;
+      found = point;
+    }
+    return found ? [found[1], found[2], found[3]] : [0, 0, 0];
+  };
+
+  /** The change point of a unit timeline that is in effect at a version. */
+  App.pointAt = function (timeline, idx) {
+    let found = null;
+    for (const point of timeline) {
+      if (point[0] > idx) break;
+      found = point;
+    }
+    return found;
+  };
+
+  App.stateAt = function (timeline, idx) {
+    const point = App.pointAt(timeline, idx);
+    return point ? point[1] : "-";
+  };
+
+  /** True when a timeline has a change point in (lo, hi]. */
+  App.changedBetween = function (timeline, lo, hi) {
+    return timeline.some((point) => point[0] > lo && point[0] <= hi);
+  };
+
+  App.classify = function (before, after) {
+    if (before === after) return "unchanged";
+    if (before === "-") return "added";
+    if (after === "-") return "removed";
+    if (before === "f" && after === "p") return "fixed";
+    if (before === "p" && after === "f") return "regressed";
+    return "other";
+  };
+  App.CHANGE_ORDER = ["regressed", "fixed", "added", "removed", "other"];
+
+  // ---------------------------------------------------------------- formatting
+
+  App.num = (n) => new Intl.NumberFormat(App.lang).format(n);
+
+  App.signed = function (n) {
+    if (n === 0) return "±0";
+    return (n > 0 ? "+" : "−") + App.num(Math.abs(n));
+  };
+
+  App.rate = (p, f, s) => (p + f + s > 0 ? p / (p + f + s) : null);
+
+  // Rounded down, so that 100% is only shown when nothing fails.
+  App.pct = (rate) => (rate === null ? "–" : (Math.floor(rate * 1000) / 10).toFixed(1) + "%");
+
+  App.pointsDelta = function (from, to) {
+    if (from === null || to === null) return "–";
+    const delta = Math.round((to - from) * 1000) / 10;
+    const sign = delta === 0 ? "±" : delta > 0 ? "+" : "−";
+    return sign + Math.abs(delta).toFixed(1) + " " + App.t("points");
+  };
+
+  App.date = function (iso) {
+    if (!iso) return "";
+    return new Intl.DateTimeFormat(App.lang, { dateStyle: "medium", timeStyle: "short" }).format(
+      new Date(iso)
+    );
+  };
+
+  App.versionLabel = function (idx) {
+    const v = App.versions[idx];
+    const day = v.publishedAt ? v.publishedAt.slice(0, 10) : "";
+    const latest = idx === App.latest ? " (" + App.t("version.latest") + ")" : "";
+    return v.tag + (day ? " · " + day : "") + latest;
+  };
+
+  App.fillVersions = function (select, selected, noneKey) {
+    select.textContent = "";
+    if (noneKey) select.append(el("option", { value: "", text: App.t(noneKey) }));
+    for (let i = App.versions.length - 1; i >= 0; i--) {
+      select.append(el("option", { value: App.versions[i].tag, text: App.versionLabel(i) }));
+    }
+    select.value = selected === null || selected === undefined ? "" : App.versions[selected].tag;
+  };
+
+  App.releaseUrl = (tag) => SOURCE_URL + "/releases/tag/" + encodeURIComponent(tag);
+  App.commitUrl = (sha) => SOURCE_URL + "/commit/" + encodeURIComponent(sha);
+
+  // ---------------------------------------------------------------- UI pieces
+
+  const ICONS = { p: "✓", f: "✕", s: "–", "-": "○" };
+
+  /** Status is always an icon plus words, never colour alone. */
+  App.badge = function (code) {
+    return el(
+      "span",
+      { class: "badge badge-" + (code === "-" ? "x" : code) },
+      el("span", { class: "badge-icon", "aria-hidden": "true", text: ICONS[code] }),
+      App.t("status." + code)
+    );
+  };
+
+  /** Decorative stacked bar; callers put the same numbers next to it as text. */
+  App.bar = function (p, f, s) {
+    const total = p + f + s;
+    const bar = el("span", {
+      class: "bar",
+      "aria-hidden": "true",
+      title: App.t("bar.label", { p: App.num(p), f: App.num(f), s: App.num(s) }),
+    });
+    if (total === 0) return bar;
+    for (const [value, cls] of [[p, "seg-p"], [f, "seg-f"], [s, "seg-s"]]) {
+      if (value > 0) {
+        bar.append(el("span", { class: "seg " + cls, style: "flex-grow:" + value }));
+      }
+    }
+    return bar;
+  };
+
+  App.tile = function (label, value, note, extraClass) {
+    return el(
+      "div",
+      { class: "tile" + (extraClass ? " " + extraClass : "") },
+      el("dt", { text: label }),
+      el("dd", {}, el("span", { class: "tile-value", text: value }),
+        note ? el("span", { class: "tile-note", text: note }) : null)
+    );
+  };
+
+  /**
+   * A sortable data table.
+   * columns: [{key, label, num, value(row), cell(row), sortable}]
+   * state:   {key, dir} — kept by the caller so the order survives a redraw.
+   */
+  App.table = function (options) {
+    const { columns, rows, state, caption, rowHeader } = options;
+    const table = el("table", { class: "data" }, el("caption", { class: "sr-only", text: caption }));
+    const headRow = el("tr");
+    const tbody = el("tbody");
+    const headers = new Map();
+
+    function drawBody() {
+      const column = columns.find((c) => c.key === state.key) || columns[0];
+      const sign = state.dir === "desc" ? -1 : 1;
+      const sorted = rows.slice().sort((a, b) => {
+        const x = column.value(a);
+        const y = column.value(b);
+        if (x === y) return 0;
+        if (x === null) return 1;
+        if (y === null) return -1;
+        return (typeof x === "string" ? x.localeCompare(y) : x - y) * sign;
+      });
+      tbody.textContent = "";
+      for (const row of sorted) {
+        const tr = el("tr");
+        for (const c of columns) {
+          const content = c.cell ? c.cell(row) : String(c.value(row));
+          const isHeader = c.key === rowHeader;
+          tr.append(
+            el(isHeader ? "th" : "td", { class: c.num ? "num" : null, scope: isHeader ? "row" : null },
+              content)
+          );
+        }
+        tbody.append(tr);
+      }
+      for (const [key, th] of headers) {
+        if (key === state.key) {
+          th.setAttribute("aria-sort", state.dir === "desc" ? "descending" : "ascending");
+        } else {
+          th.removeAttribute("aria-sort");
+        }
+      }
+    }
+
+    for (const c of columns) {
+      const th = el("th", { scope: "col", class: c.num ? "num" : null });
+      if (c.sortable === false) {
+        th.textContent = c.label;
+      } else {
+        headers.set(c.key, th);
+        th.append(
+          el("button", {
+            type: "button",
+            class: "sort",
+            title: App.t("sort.hint", { col: c.label }),
+            onclick: () => {
+              if (state.key === c.key) state.dir = state.dir === "desc" ? "asc" : "desc";
+              else {
+                state.key = c.key;
+                state.dir = c.num ? "desc" : "asc";
+              }
+              drawBody();
+            },
+          }, c.label, el("span", { class: "sort-icon", "aria-hidden": "true" }))
+        );
+      }
+      headRow.append(th);
+    }
+    table.append(el("thead", {}, headRow), tbody);
+    drawBody();
+    return App.scrollable(table, caption);
+  };
+
+  /** Wide tables scroll sideways inside a keyboard-focusable region. */
+  App.scrollable = function (table, label) {
+    return el("div", { class: "table-wrap", role: "region", "aria-label": label, tabindex: "0" }, table);
+  };
+
+  // ---------------------------------------------------------------- trend chart
+
+  /**
+   * Line chart of pass rate over versions.
+   * points: [{tag, rate (0..1 or null), p, f, s}], one per version.
+   */
+  App.trend = function (container, points, options) {
+    container.textContent = "";
+    const valid = points.filter((pt) => pt.rate !== null);
+    if (valid.length < 2) {
+      container.append(el("p", { class: "muted", text: App.t("trend.single") }));
+      return;
+    }
+    const wrap = el("div", { class: "chart" });
+    const tip = el("div", { class: "chart-tip", hidden: true });
+    container.append(wrap);
+
+    const values = points.map((pt) => (pt.rate === null ? null : pt.rate * 100));
+    let lo = Math.min(...valid.map((pt) => pt.rate * 100));
+    let hi = Math.max(...valid.map((pt) => pt.rate * 100));
+    const pad = Math.max((hi - lo) * 0.15, 0.5);
+    lo = Math.max(0, lo - pad);
+    hi = Math.min(100, hi + pad);
+    const n = points.length;
+    const H = 200;
+    const m = { l: 52, r: 62, t: 14, b: 28 };
+    let width = 0;
+
+    function draw() {
+      const W = Math.max(wrap.clientWidth, 280);
+      if (W === width) return;
+      width = W;
+      const x = (i) => m.l + (i / (n - 1)) * (W - m.l - m.r);
+      const y = (v) => m.t + (1 - (v - lo) / (hi - lo)) * (H - m.t - m.b);
+      const svgNS = "http://www.w3.org/2000/svg";
+      const svg = document.createElementNS(svgNS, "svg");
+      const add = (parent, name, attrs, text) => {
+        const node = document.createElementNS(svgNS, name);
+        for (const [k, v] of Object.entries(attrs)) node.setAttribute(k, v);
+        if (text !== undefined) node.textContent = text;
+        parent.append(node);
+        return node;
+      };
+      svg.setAttribute("width", W);
+      svg.setAttribute("height", H);
+      svg.setAttribute("role", "img");
+      svg.setAttribute(
+        "aria-label",
+        App.t("trend.aria", {
+          n: n,
+          first: valid[0].tag,
+          firstRate: App.pct(valid[0].rate),
+          last: valid[valid.length - 1].tag,
+          lastRate: App.pct(valid[valid.length - 1].rate),
+        })
+      );
+
+      for (const tick of [lo, (lo + hi) / 2, hi]) {
+        add(svg, "line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(tick), y2: y(tick) });
+        add(svg, "text", { class: "axis", x: m.l - 8, y: y(tick) + 4, "text-anchor": "end" },
+          tick.toFixed(1) + "%");
+      }
+      add(svg, "text", { class: "axis", x: m.l, y: H - 8, "text-anchor": "start" }, points[0].tag);
+      add(svg, "text", { class: "axis", x: W - m.r, y: H - 8, "text-anchor": "end" },
+        points[n - 1].tag);
+
+      let path = "";
+      let pen = false;
+      values.forEach((v, i) => {
+        if (v === null) {
+          pen = false;
+          return;
+        }
+        path += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(v).toFixed(1);
+        pen = true;
+      });
+      add(svg, "path", { class: "line", d: path });
+
+      const lastIdx = values.map((v) => v !== null).lastIndexOf(true);
+      add(svg, "text", { class: "end-label", x: x(lastIdx) + 8, y: y(values[lastIdx]) + 4 },
+        App.pct(points[lastIdx].rate));
+
+      const sel = options && options.selected;
+      if (sel !== undefined && sel !== null && values[sel] !== null) {
+        add(svg, "line", { class: "marker", x1: x(sel), x2: x(sel), y1: m.t, y2: H - m.b });
+        add(svg, "circle", { class: "dot", cx: x(sel), cy: y(values[sel]), r: 5 });
+      }
+      const hoverLine = add(svg, "line", { class: "cross", y1: m.t, y2: H - m.b, visibility: "hidden" });
+      const hoverDot = add(svg, "circle", { class: "dot", r: 5, visibility: "hidden" });
+
+      function nearest(event) {
+        const box = svg.getBoundingClientRect();
+        const raw = Math.round(((event.clientX - box.left - m.l) / (W - m.l - m.r)) * (n - 1));
+        let i = Math.min(n - 1, Math.max(0, raw));
+        for (let d = 0; d < n; d++) {
+          if (values[i - d] !== undefined && values[i - d] !== null) return i - d;
+          if (values[i + d] !== undefined && values[i + d] !== null) return i + d;
+        }
+        return i;
+      }
+      svg.addEventListener("pointermove", (event) => {
+        const i = nearest(event);
+        const pt = points[i];
+        hoverLine.setAttribute("x1", x(i));
+        hoverLine.setAttribute("x2", x(i));
+        hoverLine.setAttribute("visibility", "visible");
+        hoverDot.setAttribute("cx", x(i));
+        hoverDot.setAttribute("cy", y(values[i]));
+        hoverDot.setAttribute("visibility", "visible");
+        tip.textContent = "";
+        tip.append(
+          el("strong", { text: pt.tag }),
+          el("span", { text: App.pct(pt.rate) }),
+          el("span", { class: "muted",
+            text: App.t("bar.label", { p: App.num(pt.p), f: App.num(pt.f), s: App.num(pt.s) }) })
+        );
+        tip.hidden = false;
+        const half = tip.offsetWidth / 2;
+        tip.style.left = Math.min(W - half - 4, Math.max(half + 4, x(i))) + "px";
+        tip.style.top = Math.max(0, y(values[i]) - tip.offsetHeight - 12) + "px";
+      });
+      svg.addEventListener("pointerleave", () => {
+        tip.hidden = true;
+        hoverLine.setAttribute("visibility", "hidden");
+        hoverDot.setAttribute("visibility", "hidden");
+      });
+      if (options && options.onSelect) {
+        svg.classList.add("clickable");
+        svg.addEventListener("click", (event) => options.onSelect(nearest(event)));
+      }
+      wrap.textContent = "";
+      wrap.append(svg, tip);
+    }
+
+    draw();
+    if (window.ResizeObserver) new ResizeObserver(draw).observe(wrap);
+
+    // The same numbers as a table, built only when asked for.
+    const details = el("details", { class: "chart-table" }, el("summary", { text: App.t("trend.table") }));
+    details.addEventListener("toggle", () => {
+      if (!details.open || details.querySelector("table")) return;
+      const table = el("table", { class: "data" },
+        el("caption", { class: "sr-only", text: App.t("trend.h2") }),
+        el("thead", {}, el("tr", {},
+          el("th", { scope: "col", text: App.t("version.label") }),
+          ...["col.rate", "col.passed", "col.failed", "col.skipped"].map((k) =>
+            el("th", { scope: "col", class: "num", text: App.t(k) })))));
+      const body = el("tbody");
+      for (let i = n - 1; i >= Math.max(0, n - 300); i--) {
+        const pt = points[i];
+        body.append(el("tr", {},
+          el("th", { scope: "row", text: pt.tag }),
+          ...[App.pct(pt.rate), App.num(pt.p), App.num(pt.f), App.num(pt.s)].map((text) =>
+            el("td", { class: "num", text: text }))));
+      }
+      table.append(body);
+      details.append(App.scrollable(table, App.t("trend.h2")));
+    });
+    container.append(details);
+  };
+
+  // ---------------------------------------------------------------- start-up
+
+  App.start = async function (init) {
+    initPreferences();
+    App.onRender(() => {
+      const footer = document.getElementById("generated");
+      if (footer && footer.dataset.date) {
+        footer.textContent = App.t("footer.generated", { date: App.date(footer.dataset.date) });
+      }
+    });
+    applyStaticText();
+    try {
+      await App.loadCore();
+      if (App.versions.length === 0) throw new Error("no versions");
+      await init();
+      App.render();
+    } catch (error) {
+      console.error(error);
+      App.showError(error.userKey || "error.load");
+    } finally {
+      const loading = document.getElementById("loading");
+      if (loading) loading.remove();
+    }
+  };
+})();

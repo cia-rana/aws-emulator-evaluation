@@ -1,0 +1,129 @@
+name: Update site
+
+# Releases of another repository cannot trigger this workflow, so it polls.
+# Several new releases are folded into one deployment, and nothing is
+# deployed when there is nothing new.
+on:
+  schedule:
+    - cron: "7,37 * * * *"
+  workflow_dispatch:
+    inputs:
+      rebuild:
+        description: "Discard stored data and rebuild from every release"
+        type: boolean
+        default: false
+  push:
+    branches: [main]
+    paths:
+      - "site/**"
+      - "cmd/**"
+      - "go.mod"
+      - "mise.toml"
+      - ".github/workflows/update.yml"
+
+# No permissions by default; each job asks for what it needs.
+permissions: {}
+
+concurrency:
+  group: update-site
+  cancel-in-progress: false
+
+jobs:
+  build:
+    # Pinned image; on public repositories this is the largest free runner
+    # (4 vCPU, 16 GB). ubuntu-latest would move on its own.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: write # to store the generated data on the `data` branch
+    outputs:
+      deploy: ${{ steps.decide.outputs.deploy }}
+    steps:
+      # Actions are written as tags; their commits are pinned in actions.lock.
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs the Go version named in mise.toml.
+      - uses: jdx/mise-action@v5.6.0
+        with:
+          install_args: go
+
+      - name: Restore stored data
+        run: |
+          mkdir -p site/data
+          if git ls-remote --exit-code --heads origin data >/dev/null; then
+            git fetch --quiet --depth=1 origin data
+            git archive FETCH_HEAD | tar -x -C site/data
+          else
+            echo "No data branch yet; starting from scratch."
+          fi
+
+      - name: Test
+        run: mise run test
+
+      - name: Ingest new releases
+        id: ingest
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REBUILD: ${{ inputs.rebuild }}
+          MAX_VERSIONS: ${{ vars.MAX_VERSIONS }}
+        run: |
+          args=(-data-dir site/data -check-size site)
+          if [ "$REBUILD" = "true" ]; then args+=(-rebuild); fi
+          if [[ "$MAX_VERSIONS" =~ ^[0-9]+$ ]]; then args+=(-max-versions "$MAX_VERSIONS"); fi
+          go run ./cmd/ingest "${args[@]}"
+
+      # One force-pushed commit, so the repository does not grow with every release.
+      - name: Store data
+        if: steps.ingest.outputs.changed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEST: ${{ steps.ingest.outputs.latest }}
+        run: |
+          work="$(mktemp -d)"
+          cp -r site/data/. "$work"
+          cd "$work"
+          git init --quiet --initial-branch=data
+          git add --all
+          git -c user.name="github-actions[bot]" \
+              -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit --quiet --message "Data up to ${LATEST}"
+          auth="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 --wrap=0)"
+          echo "::add-mask::${auth}"
+          git -c http.extraheader="AUTHORIZATION: basic ${auth}" \
+              push --quiet --force "https://github.com/${GITHUB_REPOSITORY}.git" data
+
+      - name: Decide whether to deploy
+        id: decide
+        env:
+          CHANGED: ${{ steps.ingest.outputs.changed }}
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$CHANGED" = "true" ] || [ "$EVENT" != "schedule" ]; then
+            echo "deploy=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "deploy=false" >> "$GITHUB_OUTPUT"
+            echo "No new release; skipping deployment."
+          fi
+
+      - name: Upload site
+        if: steps.decide.outputs.deploy == 'true'
+        uses: actions/upload-pages-artifact@v5.0.0
+        with:
+          path: site
+
+  deploy:
+    needs: build
+    if: needs.build.outputs.deploy == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v5.0.1

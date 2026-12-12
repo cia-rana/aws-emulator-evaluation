@@ -1,0 +1,339 @@
+// Service page: every check of one service, for one version or as a diff of two.
+(function () {
+  "use strict";
+  const { el } = App;
+  const $ = (id) => document.getElementById(id);
+  const PAGE = 100;
+  const STATUS_ORDER = { f: 0, s: 1, p: 2, "-": 3 };
+
+  let slug = "";
+  let summary = null; // entry of summary.json
+  let data = null; // data/services/<slug>.json
+  let idx = 0;
+  let base = null;
+  let announceTimer = null;
+  const opsSort = { key: "failed", dir: "desc" };
+  let opsOpen = false;
+  // Filter values are remembered separately for the plain and the comparison view.
+  const modeValue = { plain: "all", diff: "changed" };
+
+  function fillSelect(select, options, value) {
+    select.textContent = "";
+    for (const [optionValue, label] of options) {
+      select.append(el("option", { value: optionValue, text: label }));
+    }
+    select.value = value;
+  }
+
+  function renderHead() {
+    const tag = App.versions[idx].tag;
+    document.title = slug + " · " + App.t("site.title");
+    $("title").textContent = slug;
+    $("subtitle").textContent = "";
+    $("subtitle").append(el("code", { text: summary.id }));
+    $("crumb-current").textContent = slug;
+    $("crumb-home").href = App.href("./", { v: idx === App.latest ? null : tag });
+
+    App.fillVersions($("version"), idx);
+    App.fillVersions($("base"), base, "service.compare.none");
+
+    const [p, f, s] = App.countsAt(summary.t, idx);
+    const before = base === null ? null : App.countsAt(summary.t, base);
+    const note = (i) => (before ? App.signed([p, f, s][i] - before[i]) : null);
+
+    const comparing = $("comparing");
+    comparing.hidden = base === null;
+    if (base !== null) {
+      comparing.textContent = App.t("service.comparing", { from: App.versions[base].tag, to: tag });
+    }
+
+    const tiles = $("tiles");
+    tiles.textContent = "";
+    tiles.append(
+      App.tile(App.t("stat.rate"), App.pct(App.rate(p, f, s)),
+        before ? App.pointsDelta(App.rate(...before), App.rate(p, f, s)) : null, "tile-hero"),
+      App.tile(App.t("stat.passed"), App.num(p), note(0)),
+      App.tile(App.t("stat.failed"), App.num(f), note(1)),
+      App.tile(App.t("stat.skipped"), App.num(s), note(2)),
+      App.tile(App.t("stat.units"), App.num(p + f + s),
+        before ? App.signed(p + f + s - before[0] - before[1] - before[2]) : null)
+    );
+
+    const overall = $("overall");
+    overall.textContent = "";
+    if (p + f + s === 0) {
+      overall.append(el("p", { class: "muted", text: App.t("service.absent", { tag }) }));
+    } else {
+      const bar = App.bar(p, f, s);
+      bar.classList.add("bar-large");
+      overall.append(bar, el("ul", { class: "legend" },
+        ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))));
+    }
+  }
+
+  function renderTrend() {
+    const points = App.versions.map((v, i) => {
+      const [p, f, s] = App.countsAt(summary.t, i);
+      return { tag: v.tag, rate: App.rate(p, f, s), p, f, s };
+    });
+    App.trend($("trend"), points, { selected: idx, onSelect: (i) => setState({ idx: i }) });
+  }
+
+  // Operations and failure details live in a separate file that is fetched on first use.
+  function renderOps() {
+    const target = $("ops");
+    target.textContent = "";
+    const body = el("div", {});
+    const details = el("details", {}, el("summary", { text: App.t("ops.show") }), body);
+    const fill = async () => {
+      if (!details.open || body.childNodes.length) return;
+      body.append(el("p", { class: "muted", text: App.t("loading") }));
+      try {
+        const extra = await App.loadDetails(slug);
+        body.textContent = "";
+        body.append(opsTable(extra.ops));
+      } catch (error) {
+        console.error(error);
+        body.textContent = "";
+        body.append(el("p", { class: "notice", role: "alert", text: App.t("error.load") }));
+      }
+    };
+    details.addEventListener("toggle", fill);
+    details.open = opsOpen;
+    details.addEventListener("toggle", () => { opsOpen = details.open; });
+    target.append(
+      el("p", { class: "muted", text: App.t("ops.note", { tag: App.versions[App.latest].tag }) }),
+      details);
+    fill();
+  }
+
+  function opsTable(ops) {
+    if (!ops || ops.length === 0) return el("p", { class: "muted", text: App.t("ops.none") });
+    const rows = ops.map(([name, passed, failed]) => ({ name, passed, failed }));
+    const failing = rows.filter((r) => r.failed > 0).length;
+    const table = App.table({
+      caption: App.t("ops.caption"),
+      rowHeader: "name",
+      state: opsSort,
+      rows,
+      columns: [
+        { key: "name", label: App.t("col.operation"), value: (r) => r.name,
+          cell: (r) => el("code", { class: "check-id", text: r.name }) },
+        { key: "passed", label: App.t("col.stepsPassed"), num: true, value: (r) => r.passed,
+          cell: (r) => App.num(r.passed) },
+        { key: "failed", label: App.t("col.stepsFailed"), num: true, value: (r) => r.failed,
+          cell: (r) => App.num(r.failed) },
+        { key: "rate", label: App.t("col.rate"), num: true,
+          value: (r) => App.rate(r.passed, r.failed, 0),
+          cell: (r) => el("span", { class: "rate-cell" }, App.bar(r.passed, r.failed, 0),
+            el("span", { class: "pct", text: App.pct(App.rate(r.passed, r.failed, 0)) })) },
+      ],
+    });
+    return el("div", {},
+      el("p", { text: App.t("ops.summary", { n: App.num(rows.length), failing: App.num(failing) }) }),
+      table);
+  }
+
+  function failureDetail(d) {
+    const rows = [];
+    const add = (key, node) => rows.push(el("dt", { text: App.t(key) }), el("dd", {}, node));
+    const json = (value) => el("pre", { text: JSON.stringify(value, null, 1) });
+    if (d.cause) add("detail.cause", el("code", { text: d.cause }));
+    if (d.op) add("detail.operation", el("code", { text: d.op }));
+    if (d.mm) add("detail.mismatch", el("code", { text: d.mm }));
+    if (d.fs) add("detail.failedStep", d.fs + (d.ts ? " / " + d.ts : ""));
+    if (d.exp !== undefined) add("detail.expected", json(d.exp));
+    if (d.act !== undefined) add("detail.actual", json(d.act));
+    const box = el("div", { class: "detail" }, el("dl", {}, rows));
+    if (d.steps && d.steps.length) {
+      box.append(
+        el("h4", { class: "muted", style: "margin:.6rem 0 0;font-size:inherit", text: App.t("detail.steps") }),
+        el("ol", { class: "steps" }, d.steps.map(([phase, op, outcome, mismatch]) =>
+          el("li", { class: outcome === "p" ? null : "step-bad" },
+            el("code", { text: op }), " ",
+            el("span", { class: "muted", text: "(" + phase + ")" }), " — ",
+            (outcome === "p" ? "✓ " : "✕ ") + App.t("step." + outcome) + (mismatch ? ": " + mismatch : ""))))
+      );
+    }
+    return box;
+  }
+
+  function relatedLinks(unit, tag) {
+    const others = unit.s.filter((other) => other !== slug);
+    if (others.length === 0) return null;
+    return el("ul", { class: "related" }, others.map((other) =>
+      el("li", {}, el("a", { href: App.href("service.html",
+        { s: other, v: idx === App.latest ? null : tag }), text: other }))));
+  }
+
+  function checkCell(unit, state) {
+    const cell = [el("code", { class: "check-id", text: unit.id })];
+    // Details exist for the latest version only, and only for checks that did not pass.
+    // Behavioral failures carry nothing beyond their name, so they get no expander.
+    const hasDetail = (state === "f" && unit.k === "w") || state === "s";
+    if (hasDetail && idx === App.latest) {
+      const details = el("details", {}, el("summary", { text: App.t("detail.summary") }));
+      details.addEventListener("toggle", async () => {
+        if (!details.open || details.querySelector(".detail, .muted, .notice")) return;
+        const wait = el("p", { class: "muted", text: App.t("loading") });
+        details.append(wait);
+        try {
+          const extra = await App.loadDetails(slug);
+          const d = extra.d[unit.id];
+          wait.replaceWith(d ? failureDetail(d) : el("p", { class: "muted", text: App.t("detail.none") }));
+        } catch (error) {
+          console.error(error);
+          wait.replaceWith(el("p", { class: "notice", role: "alert", text: App.t("error.load") }));
+        }
+      });
+      cell.push(details);
+    }
+    return cell;
+  }
+
+  function renderUnits(announce) {
+    const diff = base !== null;
+    const tag = App.versions[idx].tag;
+    const mode = $("mode").value;
+    const kind = $("kind").value;
+    const query = $("query").value.trim().toLowerCase();
+
+    const all = [];
+    for (const unit of data.units) {
+      const point = App.pointAt(unit.t, idx);
+      const after = point ? point[1] : "-";
+      const before = diff ? App.stateAt(unit.t, base) : null;
+      if (after === "-" && (!diff || before === "-")) continue;
+      all.push({ unit, after, before, since: point ? point[0] : null,
+        change: diff ? App.classify(before, after) : null });
+    }
+    const rows = all.filter((row) => {
+      if (kind !== "all" && row.unit.k !== kind) return false;
+      if (query && !row.unit.id.toLowerCase().includes(query)) return false;
+      if (diff) {
+        if (mode === "changed") return row.change !== "unchanged";
+        return mode === "all" || row.change === mode;
+      }
+      return mode === "all" || row.after === mode;
+    });
+    rows.sort((a, b) => {
+      const x = diff ? App.CHANGE_ORDER.concat("unchanged").indexOf(a.change) : STATUS_ORDER[a.after];
+      const y = diff ? App.CHANGE_ORDER.concat("unchanged").indexOf(b.change) : STATUS_ORDER[b.after];
+      return x - y || a.unit.id.localeCompare(b.unit.id);
+    });
+
+    const countText = App.t("units.count", { n: App.num(rows.length), total: App.num(all.length) });
+    $("units-count").textContent = countText;
+    if (announce) {
+      clearTimeout(announceTimer);
+      announceTimer = setTimeout(() => App.announce(countText), 400);
+    }
+
+    const target = $("units");
+    target.textContent = "";
+    if (rows.length === 0) {
+      target.append(el("p", { class: "muted", text: App.t("units.empty") }));
+      return;
+    }
+
+    const caption = App.t("units.caption", { service: slug, tag });
+    const headers = diff
+      ? ["col.before", "col.after", "col.check", "col.kind", "col.related"]
+      : ["col.status", "col.check", "col.kind", "col.since", "col.related"];
+    const tbody = el("tbody");
+    const table = el("table", { class: "data" },
+      el("caption", { class: "sr-only", text: caption }),
+      el("thead", {}, el("tr", {}, headers.map((key) => el("th", { scope: "col", text: App.t(key) })))),
+      tbody);
+
+    let shown = 0;
+    const more = el("button", { type: "button", class: "more", onclick: () => append() });
+    function append() {
+      const end = Math.min(rows.length, shown + PAGE);
+      for (; shown < end; shown++) {
+        const row = rows[shown];
+        const cells = diff
+          ? [el("td", {}, App.badge(row.before)), el("td", {}, App.badge(row.after))]
+          : [el("td", {}, App.badge(row.after))];
+        cells.push(
+          el("th", { scope: "row" }, checkCell(row.unit, row.after)),
+          el("td", { class: "nowrap", text: App.t("kind." + row.unit.k) }));
+        if (!diff) {
+          cells.push(el("td", {}, row.since === null ? "" : el("span", { class: "nowrap",
+            text: App.versions[row.since].tag })));
+        }
+        cells.push(el("td", {}, relatedLinks(row.unit, tag)));
+        tbody.append(el("tr", {}, cells));
+      }
+      const left = rows.length - shown;
+      more.hidden = left === 0;
+      more.textContent = App.t("units.more", { n: App.num(Math.min(left, PAGE)) });
+    }
+    append();
+    target.append(App.scrollable(table, caption), more);
+  }
+
+  function renderFilters() {
+    const diff = base !== null;
+    $("mode-label").textContent = App.t(diff ? "units.change" : "units.status");
+    if (diff) {
+      fillSelect($("mode"), [
+        ["changed", App.t("units.change.changed")],
+        ...App.CHANGE_ORDER.map((name) => [name, App.t("change." + name)]),
+        ["all", App.t("units.change.all")],
+      ], modeValue.diff);
+    } else {
+      fillSelect($("mode"), [
+        ["all", App.t("units.status.all")],
+        ...["p", "f", "s"].map((code) => [code, App.t("status." + code)]),
+      ], modeValue.plain);
+    }
+    const kind = $("kind").value || "all";
+    fillSelect($("kind"), [
+      ["all", App.t("units.kind.all")], ["w", App.t("kind.w")], ["b", App.t("kind.b")],
+    ], kind);
+  }
+
+  function setState(changes) {
+    if ("idx" in changes) idx = changes.idx;
+    if ("base" in changes) base = changes.base;
+    if (base === idx) base = null;
+    App.setParams({
+      v: idx === App.latest ? null : App.versions[idx].tag,
+      base: base === null ? null : App.versions[base].tag,
+    });
+    App.render();
+  }
+
+  App.start(async () => {
+    slug = App.params.get("s") || "";
+    summary = App.services.find((svc) => svc.slug === slug);
+    if (!summary) {
+      const error = new Error("unknown service " + slug);
+      error.userKey = "error.noService";
+      throw error;
+    }
+    idx = App.versionParam("v", App.latest);
+    base = App.versionParam("base", null);
+    if (base === idx) base = null;
+    data = await App.loadService(slug);
+
+    $("version").addEventListener("change", (e) => setState({ idx: App.tagIndex.get(e.target.value) }));
+    $("base").addEventListener("change", (e) =>
+      setState({ base: e.target.value === "" ? null : App.tagIndex.get(e.target.value) }));
+    $("mode").addEventListener("change", (e) => {
+      modeValue[base === null ? "plain" : "diff"] = e.target.value;
+      renderUnits(true);
+    });
+    $("kind").addEventListener("change", () => renderUnits(true));
+    $("query").addEventListener("input", () => renderUnits(true));
+
+    App.onRender(() => {
+      renderHead();
+      renderTrend();
+      renderOps();
+      renderFilters();
+      renderUnits(false);
+    });
+  });
+})();

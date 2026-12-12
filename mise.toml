@@ -1,0 +1,27 @@
+# Tool versions for local work and for CI (jdx/mise-action reads this file).
+[tools]
+go = "1.27.5"
+gh = "2.107.0"
+
+[tasks.test]
+description = "Run the tests of the ingest command"
+run = "go vet ./... && go test ./..."
+
+[tasks.ingest]
+description = "Ingest new releases into site/data (pass flags after --)"
+run = "go run ./cmd/ingest"
+
+[tasks.serve]
+description = "Serve the site at http://localhost:8000"
+run = "go run ./cmd/serve"
+
+[tasks.lock]
+description = "Pin every action the workflows use in .github/workflows/actions.lock"
+run = [
+  "gh extension install github/gh-actions-lock --pin v0.5.1 || true",
+  "gh actions-lock",
+]
+
+[tasks.lock-verify]
+description = "Check that the workflows match the lockfile"
+run = "gh actions-lock --verify"
