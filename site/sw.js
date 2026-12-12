@@ -15,6 +15,9 @@
 //   - The pages themselves and the data are not handled here; they come from
 //     the network as before. (Data is kept by the pages, by content hash.)
 //
+// A kept file is dropped a week after it was kept (by the pages, in
+// common.js), so that this site does not hold on to the browser's storage.
+//
 // Without the hashes (when the sources are served as they are, in
 // development) nothing is kept at all.
 "use strict";
@@ -37,7 +40,10 @@ async function keep(cache, url, response, hash) {
   await Promise.all(kept
     .filter((request) => new URL(request.url).pathname === url.pathname)
     .map((request) => cache.delete(request)));
-  await cache.put(url.href, response);
+  // With the time, so that the pages can drop it after a week.
+  const headers = new Headers(response.headers);
+  headers.set("X-Kept-At", String(Date.now()));
+  await cache.put(url.href, new Response(await response.blob(), { status: 200, headers }));
 }
 
 async function asset(event, url, hash) {

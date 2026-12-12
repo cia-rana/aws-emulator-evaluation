@@ -268,6 +268,31 @@
       .catch(() => {});
   }
 
+  // Nothing this site keeps in the browser stays longer than a week: once a
+  // day, drop every kept file (data, and the scripts and styles the service
+  // worker keeps) that was kept more than a week ago, or at an unknown time.
+  // A file that is still needed is simply downloaded again.
+  function dropStaleCopies() {
+    if (!window.caches) return;
+    const today = String(Math.floor(Date.now() / 86400000));
+    try {
+      if (localStorage.getItem("swept") === today) return;
+      localStorage.setItem("swept", today);
+    } catch (e) {
+      return; // no way to remember the last sweep: leave it to the browser
+    }
+    const sweep = async (name) => {
+      if (!(await caches.has(name))) return;
+      const cache = await caches.open(name);
+      for (const request of await cache.keys()) {
+        const hit = await cache.match(request);
+        const at = Number(hit && hit.headers.get(KEPT_AT));
+        if (!(Date.now() - at < KEEP_FOR)) await cache.delete(request);
+      }
+    };
+    Promise.all([sweep(DATA_CACHE), sweep("assets-v1")]).catch(() => {});
+  }
+
   // The service worker (sw.js) keeps scripts and styles by content hash.
   function registerWorker() {
     if (!("serviceWorker" in navigator)) return;
@@ -426,6 +451,15 @@
   // Service files are addressed by content hash (from index.json) and kept in
   // Cache Storage, so a file is downloaded again only when its content changed.
   const DATA_CACHE = "data-v1";
+
+  // What is kept carries the time it was kept at, so that it can be dropped
+  // after a week (see dropStaleCopies).
+  const KEPT_AT = "X-Kept-At";
+  const KEEP_FOR = 7 * 24 * 60 * 60 * 1000;
+
+  function stamped(body, type) {
+    return new Response(body, { headers: { "Content-Type": type, [KEPT_AT]: String(Date.now()) } });
+  }
   const pending = new Map();
 
   async function getHashed(path, hash) {
@@ -447,7 +481,8 @@
         .then((keys) => Promise.all(keys
           .filter((req) => new URL(req.url).pathname.endsWith("/" + path))
           .map((req) => cache.delete(req))))
-        .then(() => cache.put(url, copy))
+        .then(() => copy.blob())
+        .then((body) => cache.put(url, stamped(body, "application/json")))
         .catch(() => {});
     }
     return response.json();
@@ -474,8 +509,7 @@
         if (buffer && (await matchesHash(buffer, hash))) {
           if (window.caches) {
             caches.open(DATA_CACHE)
-              .then((cache) => cache.put(path + "?h=" + hash,
-                new Response(buffer, { headers: { "Content-Type": "application/json" } })))
+              .then((cache) => cache.put(path + "?h=" + hash, stamped(buffer, "application/json")))
               .catch(() => {});
           }
           store(kind + ":" + slug, hash);
@@ -1250,6 +1284,8 @@
       registerWorker();
       try {
         dropOldCopies();
+        // Later, so that it does not compete with showing the page.
+        setTimeout(dropStaleCopies, 4000);
       } catch (e) {
         /* storage unavailable: nothing to clean */
       }
