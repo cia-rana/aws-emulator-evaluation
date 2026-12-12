@@ -281,33 +281,20 @@ func TestSearchWordFiles(t *testing.T) {
 	}
 }
 
-func TestHistoryRebuildsTimelines(t *testing.T) {
-	// 120 versions of one service whose totals change at irregular steps.
-	var timeline [][4]int
-	for i := 0; i < 120; i++ {
-		if i%7 == 0 || i == 49 || i == 50 || i == 99 {
-			timeline = append(timeline, [4]int{i, 100 + i, 30 - i%5, i % 3})
-		}
-	}
-	dir := t.TempDir()
-	hashes, err := writeHistory(dir, 120, map[string]string{"id": "svc"}, map[string][][4]int{"id": timeline})
-	if err != nil {
-		t.Fatal(err)
-	}
-	eq(t, len(hashes), 3)
-
-	var rebuilt [][4]int
-	for n := range hashes {
+// rebuild turns the first service's entries in history files back into a timeline.
+func rebuild(t *testing.T, dir string, names []string, size int) [][4]int {
+	t.Helper()
+	var out [][4]int
+	for n, name := range names {
 		var doc historyDoc
-		if err := readJSON(filepath.Join(dir, "history", fmt.Sprintf("%d.json", n)), &doc); err != nil {
+		if err := readJSON(filepath.Join(dir, "history", name), &doc); err != nil {
 			t.Fatal(err)
 		}
-		eq(t, doc.From, n*historyChunk)
-		eq(t, doc.Slugs, []string{"svc"})
+		eq(t, doc.From, n*size)
 		// The base of a file is where the previous file ended.
 		want := [3]int{}
-		if len(rebuilt) > 0 {
-			last := rebuilt[len(rebuilt)-1]
+		if len(out) > 0 {
+			last := out[len(out)-1]
 			want = [3]int{last[1], last[2], last[3]}
 		}
 		eq(t, doc.Base[0], want)
@@ -315,10 +302,109 @@ func TestHistoryRebuildsTimelines(t *testing.T) {
 		for _, d := range doc.D[0] {
 			at += d[0]
 			counts = [3]int{counts[0] + d[1], counts[1] + d[2], counts[2] + d[3]}
-			rebuilt = append(rebuilt, [4]int{at, counts[0], counts[1], counts[2]})
+			out = append(out, [4]int{at, counts[0], counts[1], counts[2]})
 		}
 	}
-	eq(t, rebuilt, timeline)
+	return out
+}
+
+func TestHistoryRebuildsTimelines(t *testing.T) {
+	// Versions of one service whose totals change at irregular steps, and a
+	// second service that appears later.
+	versions := blockSize + 120
+	var timeline [][4]int
+	for i := 0; i < versions; i++ {
+		if i%7 == 0 || i == 49 || i == 50 || i == 99 || i == blockSize-1 || i == blockSize {
+			timeline = append(timeline, [4]int{i, 100 + i, 30 - i%5, i % 3})
+		}
+	}
+	late := [][4]int{{60, 5, 0, 0}, {61, 4, 1, 0}}
+	timelines := map[string][][4]int{"a": timeline, "z": late}
+	order := serviceOrder(map[string]string{"a": "zz-first-seen", "z": "aa-seen-later"}, timelines)
+	eq(t, order, []string{"a", "z"}) // by first appearance, not by name
+
+	dir := t.TempDir()
+	small, big, err := writeHistory(dir, versions, order, timelines)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, len(small), (versions+historyChunk-1)/historyChunk)
+	eq(t, len(big), 1)
+
+	var names []string
+	for n := range small {
+		names = append(names, fmt.Sprintf("%d.json", n))
+	}
+	eq(t, rebuild(t, dir, names, historyChunk), timeline)
+
+	// The block file covers its versions exactly as the small files do.
+	var want [][4]int
+	for _, point := range timeline {
+		if point[0] < blockSize {
+			want = append(want, point)
+		}
+	}
+	eq(t, rebuild(t, dir, []string{"b0.json"}, blockSize), want)
+
+	// A service that does not exist yet is left out; later files list it.
+	var first, second historyDoc
+	if err := readJSON(filepath.Join(dir, "history", "0.json"), &first); err != nil {
+		t.Fatal(err)
+	}
+	if err := readJSON(filepath.Join(dir, "history", "1.json"), &second); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, len(first.Base), 1)
+	eq(t, len(second.Base), 2)
+	eq(t, second.D[1], [][4]int{{10, 5, 0, 0}, {1, -1, 1, 0}})
+}
+
+func TestVersionsAreSplitIntoBlocks(t *testing.T) {
+	var versions []versionOut
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	for i := 0; i < blockSize+3; i++ {
+		versions = append(versions, versionOut{
+			Version: Version{
+				Tag:         fmt.Sprintf("v%d", i),
+				PublishedAt: start.Add(time.Duration(i) * time.Hour).Format(time.RFC3339),
+				Commit:      fmt.Sprintf("%040d", i),
+			},
+			P: 1000 + i, F: 50 - i%3, S: i % 2, Ch: [4]int{i, 1, 2, 3},
+		})
+	}
+	dir := t.TempDir()
+	files, tail, err := writeVersions(dir, versions)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, len(files), 1)
+	eq(t, tail.From, blockSize)
+	eq(t, tail.Tags, []string{"v500", "v501", "v502"})
+	// The first value of a column stands as it is; the rest are differences.
+	eq(t, tail.At, []int64{start.Add(blockSize * time.Hour).Unix(), 3600, 3600})
+	eq(t, tail.P, []int{1500, 1, 1})
+	eq(t, tail.F, []int{48, 2, -1})
+	eq(t, tail.C[0], "0000000")
+	eq(t, tail.Ch[0], []int{500, 501, 502})
+
+	var block versionCols
+	if err := readJSON(filepath.Join(dir, "versions", "0.json"), &block); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, block.From, 0)
+	eq(t, len(block.Tags), blockSize)
+	total := 0
+	for _, d := range block.P {
+		total += d
+	}
+	eq(t, total, 1000+blockSize-1)
+
+	// A block does not change when versions are added after it.
+	again, _, err := writeVersions(dir, append(versions, versionOut{Version: Version{Tag: "next"}}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, again, files)
 }
 
 func TestSitemap(t *testing.T) {

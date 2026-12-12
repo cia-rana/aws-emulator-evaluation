@@ -171,19 +171,48 @@
       : getJSON(url);
   }
 
+  // Versions are stored column by column: the first value of a numeric
+  // column as it is, each later one as the difference from the one before.
+  function decodeVersions(cols) {
+    const out = [];
+    let at = 0;
+    let p = 0;
+    let f = 0;
+    let s = 0;
+    cols.tags.forEach((tag, i) => {
+      at += cols.at[i];
+      p += cols.p[i];
+      f += cols.f[i];
+      s += cols.s[i];
+      out.push({
+        tag, p, f, s,
+        publishedAt: at ? new Date(at * 1000).toISOString() : "",
+        commit: cols.c[i],
+        ch: cols.ch.map((col) => col[i]),
+      });
+    });
+    return out;
+  }
+
   App.loadCore = async function () {
     const [versions, index] = await Promise.all([
       take("versions", "data/versions.json"),
       take("index", "data/index.json"),
     ]);
+    // Earlier versions come in blocks that never change; they are fetched
+    // once and kept, so a returning reader loads only versions.json itself.
+    const blocks = await Promise.all((versions.files || []).map((hash, n) =>
+      getHashed("data/versions/" + n + ".json", hash)));
     App.meta = versions;
-    App.versions = versions.versions;
+    App.versions = blocks.concat([versions.tail]).flatMap(decodeVersions);
     // Each service has its latest totals (p, f, s); `t` is added by loadHistory.
     App.services = index.services;
     App.searchHashes = index.search || [];
     App.searchDictHash = index.searchDict || "";
     App.historyHashes = index.history || [];
     App.historyChunk = index.historyChunk || 50;
+    App.historyBigHashes = index.historyBig || [];
+    App.historyBlock = index.historyBlock || 500;
     App.tagIndex = new Map(App.versions.map((v, i) => [v.tag, i]));
     App.latest = App.versions.length - 1;
     const footer = document.getElementById("generated");
@@ -192,17 +221,24 @@
 
   // Per-version totals of the services come in files of App.historyChunk
   // versions each. A page asks only for the files covering the versions it
-  // shows; full files never change, so they are fetched once and kept.
-  const history = new Map(); // file number -> promise
-  const historyReady = new Set();
+  // shows; full files never change, so they are fetched once and kept. Long
+  // periods are also stored in files of App.historyBlock versions, which
+  // take fewer requests when many of the small files would be needed.
+  const history = new Map(); // "s<n>" or "b<n>" -> promise
+  const historyReady = new Set(); // numbers of the small files that are covered
+  let byNumber = null;
 
-  function addHistory(doc) {
-    const bySlug = new Map(App.services.map((svc) => [svc.slug, svc]));
-    doc.slugs.forEach((slug, i) => {
-      const svc = bySlug.get(slug);
+  function addHistory(doc, size) {
+    if (!byNumber) {
+      byNumber = [];
+      for (const svc of App.services) byNumber[svc.n] = svc;
+    }
+    const end = doc.from + size;
+    doc.base.forEach((base, i) => {
+      const svc = byNumber[i];
       if (!svc) return;
       let at = doc.from;
-      const counts = doc.base[i].slice();
+      const counts = base.slice();
       // The totals just before the file's first version. The fifth element
       // marks it as not being a change (see App.changedBetween).
       const points = doc.from > 0 ? [[doc.from - 0.5, ...counts, true]] : [];
@@ -213,24 +249,48 @@
         counts[2] += ds;
         points.push([at, ...counts]);
       }
-      svc.t = (svc.t || []).concat(points).sort((x, y) => x[0] - y[0]);
+      // A block replaces whatever small files had already filled in.
+      const kept = (svc.t || []).filter((point) => point[0] < doc.from - 0.5 || point[0] >= end);
+      svc.t = kept.concat(points).sort((x, y) => x[0] - y[0]);
     });
+    for (let n = doc.from / App.historyChunk; n < end / App.historyChunk; n++) historyReady.add(n);
+  }
+
+  function historyJob(key, path, hash, size, covers) {
+    if (!history.has(key)) {
+      const job = getHashed(path, hash).then((doc) => {
+        // Skip a small file that a block has covered in the meantime.
+        if (covers === null || !historyReady.has(covers)) addHistory(doc, size);
+      });
+      job.catch(() => history.delete(key));
+      history.set(key, job);
+    }
+    return history.get(key);
   }
 
   /** Loads the history covering the versions lo..hi (indexes, in either order). */
   App.loadHistory = function (lo, hi) {
     const size = App.historyChunk;
-    const jobs = [];
+    const perBlock = App.historyBlock / size;
+    const missing = [];
     for (let n = Math.floor(Math.min(lo, hi) / size); n <= Math.floor(Math.max(lo, hi) / size); n++) {
-      if (!history.has(n)) {
-        const job = getHashed("data/history/" + n + ".json", App.historyHashes[n]).then((doc) => {
-          addHistory(doc);
-          historyReady.add(n);
-        });
-        job.catch(() => history.delete(n));
-        history.set(n, job);
+      if (!historyReady.has(n)) missing.push(n);
+    }
+    const jobs = [];
+    const blocks = new Map();
+    for (const n of missing) {
+      const block = Math.floor(n / perBlock);
+      blocks.set(block, (blocks.get(block) || 0) + 1);
+    }
+    for (const n of missing) {
+      const block = Math.floor(n / perBlock);
+      // Several small files of one complete block: fetch the block instead.
+      if (blocks.get(block) >= 4 && App.historyBigHashes[block]) {
+        jobs.push(historyJob("b" + block, "data/history/b" + block + ".json",
+          App.historyBigHashes[block], App.historyBlock, null));
+      } else {
+        jobs.push(historyJob("s" + n, "data/history/" + n + ".json", App.historyHashes[n], size, n));
       }
-      jobs.push(history.get(n));
     }
     return Promise.all(jobs);
   };
