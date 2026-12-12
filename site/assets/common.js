@@ -623,7 +623,7 @@
     if (before === "p" && after === "f") return "regressed";
     return "other";
   };
-  App.CHANGE_ORDER = ["regressed", "fixed", "added", "removed", "other"];
+  App.CHANGE_ORDER = ["fixed", "regressed", "added", "removed", "other"];
 
   // ---------------------------------------------------------------- formatting
 
