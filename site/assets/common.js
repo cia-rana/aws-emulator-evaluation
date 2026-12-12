@@ -411,21 +411,40 @@
 
   // Times are shown in UTC, or in Japan time when the page is in Japanese,
   // and always say which, so a reader never has to guess the zone.
+  // Times are shown in the reader's own time zone when the browser tells it,
+  // and in UTC otherwise. The zone is always named next to the time.
+  App.timeZone = (() => {
+    try {
+      const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+      new Intl.DateTimeFormat("en", { timeZone: zone }); // throws if unusable
+      return zone || "UTC";
+    } catch (error) {
+      return "UTC";
+    }
+  })();
+
   App.date = function (iso) {
     if (!iso) return "";
-    const japanese = App.lang === "ja";
-    const text = new Intl.DateTimeFormat(App.lang, {
-      dateStyle: "medium",
-      timeStyle: "short",
-      hourCycle: "h23",
-      timeZone: japanese ? "Asia/Tokyo" : "UTC",
+    return new Intl.DateTimeFormat(App.lang, {
+      year: "numeric", month: "short", day: "numeric",
+      hour: "2-digit", minute: "2-digit", hourCycle: "h23",
+      timeZone: App.timeZone, timeZoneName: "short",
     }).format(new Date(iso));
-    return text + (japanese ? " JST" : " UTC");
+  };
+
+  /** The calendar day of a time, as YYYY-MM-DD in the same time zone as App.date. */
+  App.day = function (iso) {
+    if (!iso) return "";
+    const parts = new Intl.DateTimeFormat("en", {
+      year: "numeric", month: "2-digit", day: "2-digit", timeZone: App.timeZone,
+    }).formatToParts(new Date(iso));
+    const get = (type) => parts.find((part) => part.type === type).value;
+    return get("year") + "-" + get("month") + "-" + get("day");
   };
 
   App.versionLabel = function (idx) {
     const v = App.versions[idx];
-    const day = v.publishedAt ? v.publishedAt.slice(0, 10) : "";
+    const day = App.day(v.publishedAt);
     const latest = idx === App.latest ? " (" + App.t("version.latest") + ")" : "";
     return v.tag + (day ? " · " + day : "") + latest;
   };
