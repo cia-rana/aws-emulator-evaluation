@@ -185,7 +185,7 @@
     const toTag = App.versions[to].tag;
     target.append(el("dl", { class: "tiles" }, App.CHANGE_ORDER.map((name) =>
       App.tile(App.t("change." + name), App.num(groups.get(name).length),
-        name === "fixed" || name === "regressed" ? App.t("change." + name + ".desc") : null))));
+        ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null))));
     for (const name of App.CHANGE_ORDER) {
       const items = groups.get(name);
       if (items.length === 0) continue;
