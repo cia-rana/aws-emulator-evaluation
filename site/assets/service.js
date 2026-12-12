@@ -57,7 +57,7 @@
     const tiles = $("tiles");
     tiles.textContent = "";
     tiles.append(
-      App.tile(App.t("stat.rate"), App.pct(App.rate(p, f, s)),
+      App.tile(App.t("stat.rate"), App.pctParts(App.rate(p, f, s)),
         before ? App.pointsDelta(App.rate(...before), App.rate(p, f, s)) : null, "tile-hero"),
       App.tile(App.t("stat.passed"), App.num(p), note(0)),
       App.tile(App.t("stat.failed"), App.num(f), note(1)),

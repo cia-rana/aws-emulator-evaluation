@@ -603,13 +603,22 @@
   App.rate = (p, f, s) => (p + f + s > 0 ? p / (p + f + s) : null);
 
   // Rounded down, so that 100% is only shown when nothing fails.
-  App.pct = (rate) => (rate === null ? "–" : (Math.floor(rate * 1000) / 10).toFixed(1) + "%");
+  // Three decimals, cut and not rounded, so that 99.9996% never reads as 100%.
+  App.pct = (rate) => (rate === null ? "–" : (Math.floor(rate * 100000 + 1e-6) / 1000).toFixed(3) + "%");
+
+  /** A rate for a large figure: the decimals are drawn smaller than the whole part. */
+  App.pctParts = function (rate) {
+    const text = App.pct(rate);
+    const dot = text.indexOf(".");
+    if (dot < 0) return [text];
+    return [text.slice(0, dot), el("span", { class: "decimals", text: text.slice(dot) })];
+  };
 
   App.pointsDelta = function (from, to) {
     if (from === null || to === null) return "–";
-    const delta = Math.round((to - from) * 1000) / 10;
+    const delta = Math.round((to - from) * 100000) / 1000;
     const sign = delta === 0 ? "±" : delta > 0 ? "+" : "−";
-    return sign + Math.abs(delta).toFixed(1) + " " + App.t("points");
+    return sign + Math.abs(delta).toFixed(3) + " " + App.t("points");
   };
 
   // Times are shown in UTC, or in Japan time when the page is in Japanese,
@@ -700,7 +709,9 @@
       "div",
       { class: "tile" + (extraClass ? " " + extraClass : "") },
       el("dt", { text: label }),
-      el("dd", {}, el("span", { class: "tile-value", text: value }),
+      el("dd", {}, typeof value === "string"
+        ? el("span", { class: "tile-value", text: value })
+        : el("span", { class: "tile-value" }, value),
         note ? el("span", { class: "tile-note", text: note }) : null)
     );
   };
@@ -812,7 +823,7 @@
     hi = Math.min(100, hi + pad);
     const n = points.length;
     const H = 200;
-    const m = { l: 52, r: 62, t: 14, b: 28 };
+    const m = { l: 52, r: 76, t: 14, b: 28 };
     let width = 0;
     let selected = options ? options.selected : null;
     let commit = null; // timer that reports the version chosen with the keyboard

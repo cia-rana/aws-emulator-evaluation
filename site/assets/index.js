@@ -40,7 +40,7 @@
     const tiles = $("tiles");
     tiles.textContent = "";
     tiles.append(
-      App.tile(App.t("stat.rate"), App.pct(App.rate(v.p, v.f, v.s)), null, "tile-hero"),
+      App.tile(App.t("stat.rate"), App.pctParts(App.rate(v.p, v.f, v.s)), null, "tile-hero"),
       App.tile(App.t("stat.passed"), App.num(v.p)),
       App.tile(App.t("stat.failed"), App.num(v.f)),
       App.tile(App.t("stat.skipped"), App.num(v.s)),
