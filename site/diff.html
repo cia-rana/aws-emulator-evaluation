@@ -99,25 +99,26 @@
           <div class="tile"><dt data-i18n="stat.skipped">Skipped</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
           <div class="tile"><dt data-i18n="stat.units">Total checks</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
         </dl>
+        <dl id="change-tiles" class="tiles tiles-top">
+          <div class="tile"><dt data-i18n="change.fixed">Fixed</dt><dd><span class="tile-value">&nbsp;</span> <span class="tile-note" data-i18n="change.fixed.desc">failed → passed</span></dd></div>
+          <div class="tile"><dt data-i18n="change.regressed">Regressed</dt><dd><span class="tile-value">&nbsp;</span> <span class="tile-note" data-i18n="change.regressed.desc">passed → failed</span></dd></div>
+          <div class="tile"><dt data-i18n="change.added">Added</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+          <div class="tile"><dt data-i18n="change.removed">Removed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+          <div class="tile"><dt data-i18n="change.other">Other changes</dt><dd><span class="tile-value">&nbsp;</span> <span class="tile-note" data-i18n="change.other.desc">to / from skipped</span></dd></div>
+        </dl>
+      </section>
+
+
+      <section aria-labelledby="h-services">
+        <h2 id="h-services" data-i18n="diff.services">Changes by service</h2>
+        <div id="services" class="skel skel-table"></div>
       </section>
 
       <section aria-labelledby="h-changes">
         <h2 id="h-changes" data-i18n="diff.changes">Changed checks</h2>
         <div id="changes">
-          <dl class="tiles tiles-top">
-            <div class="tile"><dt data-i18n="change.fixed">Fixed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
-            <div class="tile"><dt data-i18n="change.regressed">Regressed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
-            <div class="tile"><dt data-i18n="change.added">Added</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
-            <div class="tile"><dt data-i18n="change.removed">Removed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
-            <div class="tile"><dt data-i18n="change.other">Other changes</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
-          </dl>
           <div class="skel-lists"></div>
         </div>
-      </section>
-
-      <section aria-labelledby="h-services">
-        <h2 id="h-services" data-i18n="diff.services">Changes by service</h2>
-        <div id="services" class="skel skel-table"></div>
       </section>
     </div>
   </main>

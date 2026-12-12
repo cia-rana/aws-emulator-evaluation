@@ -194,6 +194,9 @@
   function renderChanges(services) {
     const target = $("changes");
     target.textContent = "";
+    // The counts are shown with the other figures, under "Overall".
+    const tiles = $("change-tiles");
+    tiles.textContent = "";
     drawn = null;
     const entry = loaded.get(key());
     let totals = counts;
@@ -201,6 +204,12 @@
       totals = Object.fromEntries(App.CHANGE_ORDER.map((name) => [name, 0]));
       for (const item of entry.changes.values()) totals[item.change]++;
     }
+    if (totals || services.length === 0) {
+      tiles.append(...App.CHANGE_ORDER.map((name) =>
+        App.tile(App.t("change." + name), App.num(totals ? totals[name] : 0),
+          ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null)));
+    }
+    tiles.hidden = tiles.childElementCount === 0;
     if (services.length === 0 || (totals && App.CHANGE_ORDER.every((name) => totals[name] === 0))) {
       target.append(el("p", { class: "muted", text: App.t("diff.none") }));
       return;
@@ -209,9 +218,6 @@
       target.append(...pendingChanges(services));
       return;
     }
-    target.append(el("dl", { class: "tiles tiles-top" }, App.CHANGE_ORDER.map((name) =>
-      App.tile(App.t("change." + name), App.num(totals[name]),
-        ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null))));
     drawn = new Map();
     for (const name of App.CHANGE_ORDER) {
       if (totals[name] === 0) continue;

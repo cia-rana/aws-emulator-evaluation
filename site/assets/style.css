@@ -339,7 +339,7 @@ main.wrap {
 
 /* The room for two lists of changes, closed. */
 .booting .skel-lists {
-  min-height: 4.25rem;
+  min-height: 4.3125rem;
 }
 
 .booting .skel-line {
@@ -542,6 +542,12 @@ main > section:first-of-type {
    the top: a note that wraps then grows downwards and moves no figure. */
 .tiles-top .tile {
   justify-content: flex-start;
+}
+
+/* The note goes under the figure, so that a tile is as tall whatever the
+   width of its figure, before and after the figures are in. */
+.tiles-top .tile-note {
+  flex-basis: 100%;
 }
 
 .tile dt {
