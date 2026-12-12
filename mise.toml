@@ -13,7 +13,7 @@ run = "go run ./cmd/ingest"
 
 [tasks.minify]
 description = "Write the minified copy that is deployed to dist/"
-run = ["rm -rf dist", "go run ./cmd/minify -src site -out dist"]
+run = ["rm -rf dist", "go run ./cmd/minify -src site -out dist -exclude data/services,data/summary.json"]
 
 [tasks.serve]
 description = "Serve the site at http://localhost:8000"

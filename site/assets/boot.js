@@ -31,17 +31,19 @@
     index: quiet(fetch("data/index.json")),
   });
 
-  // The service page also needs that service's file. Its address contains a
-  // content hash from index.json; rather than wait for that, use the copy
-  // this browser already has, or fetch the file now and check it afterwards.
+  // The service page also needs that service's two files (see
+  // App.loadService). Their addresses contain content hashes from index.json;
+  // rather than wait for that, use the copies this browser already has, or
+  // fetch the files now and check them afterwards.
+  function part(kind, slug) {
+    var path = "data/" + kind + "/" + slug + ".json";
+    var known = stored(kind + ":" + slug);
+    return known && window.caches
+      ? { hash: known, cached: quiet(caches.match(path + "?h=" + known)) }
+      : { response: quiet(fetch(path)) };
+  }
   var slug = params.get("s") || "";
   if (/\/service\.html$/.test(location.pathname) && /^[a-z0-9-]+$/.test(slug)) {
-    var path = "data/services/" + slug + ".json";
-    var known = stored("h:" + slug);
-    if (known && window.caches) {
-      early.service = { slug: slug, hash: known, cached: quiet(caches.match(path + "?h=" + known)) };
-    } else {
-      early.service = { slug: slug, response: quiet(fetch(path)) };
-    }
+    early.service = { slug: slug, base: part("base", slug), tail: part("tail", slug) };
   }
 })();

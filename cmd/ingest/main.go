@@ -14,6 +14,9 @@
 //	data/services/<slug>.json   per-service checks with outcome change points
 //	data/details/<slug>.json    failure details and per-operation step counts
 //	data/steps/<slug>.json      which steps of which checks call each operation
+//	data/base/<slug>.json       the service's checks up to the last complete
+//	                            serviceBlock versions; changes once per block
+//	data/tail/<slug>.json       what changed since; small, changes with releases
 //	data/history/<n>.json       per-service totals of historyChunk versions each
 //	data/history/b<n>.json      the same for blockSize versions, once complete
 //	data/search/                names of all current checks, for the site search:
@@ -70,6 +73,10 @@ const (
 	// Versions per history file. A full file never changes again, so readers
 	// keep it; only the newest one is fetched anew after a release.
 	historyChunk = 50
+	// Versions per block of a service's checks: a service is sent as a base,
+	// which changes only when a block completes, and a tail of what changed
+	// since, so that a release costs a reader the tail and not the whole file.
+	serviceBlock = 50
 	// Versions per block: the unit in which the list of versions and the
 	// long-range history are stored once that many versions are complete.
 	// It must be a multiple of historyChunk.
@@ -300,6 +307,10 @@ type indexService struct {
 	H    string `json:"h"`
 	DH   string `json:"dh"`
 	SH   string `json:"sh"`
+	// BH and TH are the hashes of the base and tail (see splitService), which
+	// together hold what the file named by H holds.
+	BH string `json:"bh"`
+	TH string `json:"th"`
 	// N is the service's number in the history files.
 	N int `json:"n"`
 	P int `json:"p"`
@@ -617,6 +628,48 @@ type serviceDoc struct {
 	Units []unitOut `json:"units"`
 }
 
+// tailChange is the change points of one check of the base since From,
+// written as [number of the check in the base, points].
+type tailChange struct {
+	N int
+	T []Point
+}
+
+func (c tailChange) MarshalJSON() ([]byte, error) {
+	return json.Marshal([]any{c.N, c.T})
+}
+
+// serviceTail is what happened to a service's checks from version From on:
+// C for checks that are in the base, N for checks that appeared since.
+type serviceTail struct {
+	From int          `json:"from"`
+	C    []tailChange `json:"c"`
+	N    []unitOut    `json:"n"`
+}
+
+// splitService divides a service's checks at version from: the base holds
+// every check as it stood before that version, the tail what changed from it
+// on. Putting the tail's points after the base's gives the original back.
+func splitService(doc serviceDoc, from int) (serviceDoc, serviceTail) {
+	base := serviceDoc{Slug: doc.Slug, ID: doc.ID, Name: doc.Name, Units: []unitOut{}}
+	tail := serviceTail{From: from, C: []tailChange{}, N: []unitOut{}}
+	for _, unit := range doc.Units {
+		cut := sort.Search(len(unit.T), func(i int) bool { return unit.T[i].Idx >= from })
+		switch {
+		case cut == 0:
+			tail.N = append(tail.N, unit)
+		case cut < len(unit.T):
+			tail.C = append(tail.C, tailChange{N: len(base.Units), T: unit.T[cut:]})
+			fallthrough
+		default:
+			before := unit
+			before.T = unit.T[:cut]
+			base.Units = append(base.Units, before)
+		}
+	}
+	return base, tail
+}
+
 type detailDoc struct {
 	Ops []OpCount          `json:"ops"`
 	D   map[string]*Detail `json:"d"`
@@ -927,11 +980,25 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	}
 	index := indexDoc{Schema: dataSchema, Services: []indexService{}}
 	wanted := map[string]bool{}
+	// The start of the block the latest version is in.
+	splitAt := 0
+	if n := len(state.Versions); n > 0 {
+		splitAt = (n - 1) / serviceBlock * serviceBlock
+	}
 	for _, sid := range sids {
 		doc := services[sid]
 		name := doc.Slug + ".json"
 		wanted[name] = true
 		hash, err := writeJSON(filepath.Join(dataDir, "services", name), doc)
+		if err != nil {
+			return err
+		}
+		base, tail := splitService(*doc, splitAt)
+		baseHash, err := writeJSON(filepath.Join(dataDir, "base", name), base)
+		if err != nil {
+			return err
+		}
+		tailHash, err := writeJSON(filepath.Join(dataDir, "tail", name), tail)
 		if err != nil {
 			return err
 		}
@@ -952,11 +1019,12 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		})
 		last := timelines[sid][len(timelines[sid])-1]
 		index.Services = append(index.Services, indexService{
-			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, N: number[sid],
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash,
+			BH: baseHash, TH: tailHash, N: number[sid],
 			P: last[1], F: last[2], S: last[3],
 		})
 	}
-	for _, dir := range []string{"services", "details", "steps"} {
+	for _, dir := range []string{"services", "base", "tail", "details", "steps"} {
 		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
 			return err
 		}
@@ -1621,7 +1689,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "steps", "history/0.json"} {
+	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "steps", "history/0.json", "base"} {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}

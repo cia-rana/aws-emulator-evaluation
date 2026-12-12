@@ -108,10 +108,12 @@ jobs:
             echo "No new release; skipping deployment."
           fi
 
-      # The deployed copy has its HTML, CSS and JavaScript minified.
+      # The deployed copy has its HTML, CSS and JavaScript minified. It leaves
+      # out what only the ingest command reads: the pages load a service as
+      # data/base and data/tail, and never summary.json.
       - name: Minify
         if: steps.decide.outputs.deploy == 'true'
-        run: go run ./cmd/minify -src site -out dist
+        run: go run ./cmd/minify -src site -out dist -exclude data/services,data/summary.json
 
       - name: Upload site
         if: steps.decide.outputs.deploy == 'true'

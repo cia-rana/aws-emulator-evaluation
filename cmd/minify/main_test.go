@@ -74,6 +74,27 @@ func TestMinifiesTextAndKeepsTheRest(t *testing.T) {
 	}
 }
 
+func TestExcludeLeavesPathsOut(t *testing.T) {
+	root := t.TempDir()
+	src, out := filepath.Join(root, "site"), filepath.Join(root, "dist")
+	write(t, filepath.Join(src, "index.html"), "<p>x</p>")
+	write(t, filepath.Join(src, "data", "services", "s3.json"), "{}")
+	write(t, filepath.Join(src, "data", "base", "s3.json"), "{}")
+	write(t, filepath.Join(src, "data", "summary.json"), "{}")
+	if err := run(src, out, "data/services/", "data/summary.json"); err != nil {
+		t.Fatal(err)
+	}
+	for name, want := range map[string]bool{
+		"index.html": true, "data/base/s3.json": true,
+		"data/services": false, "data/services/s3.json": false, "data/summary.json": false,
+	} {
+		_, err := os.Stat(filepath.Join(out, filepath.FromSlash(name)))
+		if (err == nil) != want {
+			t.Errorf("%s: present=%v, want %v", name, err == nil, want)
+		}
+	}
+}
+
 func TestUnknownAssetIsAnError(t *testing.T) {
 	root := t.TempDir()
 	src := filepath.Join(root, "site")

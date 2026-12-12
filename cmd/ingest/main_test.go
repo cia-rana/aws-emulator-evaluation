@@ -191,9 +191,10 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 		"gone": {"s3"}, "new": {"s3"},
 	})
 	sort.Strings(names)
-	eq(t, names, []string{"details/dynamodb.json", "details/s3.json", "history/0.json", "index.json",
+	eq(t, names, []string{"base/dynamodb.json", "base/s3.json", "details/dynamodb.json", "details/s3.json",
+		"history/0.json", "index.json",
 		"services/dynamodb.json", "services/s3.json", "steps/dynamodb.json", "steps/s3.json",
-		"summary.json", "versions.json"})
+		"summary.json", "tail/dynamodb.json", "tail/s3.json", "versions.json"})
 
 	// index.json carries the totals of the latest version.
 	var index indexDoc
@@ -405,6 +406,61 @@ func TestVersionsAreSplitIntoBlocks(t *testing.T) {
 		t.Fatal(err)
 	}
 	eq(t, again, files)
+}
+
+func TestSplitServiceGivesTheOriginalBack(t *testing.T) {
+	doc := serviceDoc{Slug: "s3", ID: "com.amazonaws.s3#S3", Name: "S3", Units: []unitOut{
+		{ID: "before-only", K: "b", S: []string{"s3"}, T: []Point{{0, "p"}, {40, "f"}}},
+		{ID: "both", K: "w", S: []string{"s3"}, T: []Point{{3, "f"}, {49, "p"}, {50, "f"}, {57, "p"}}},
+		{ID: "new", K: "b", S: []string{"s3", "sqs"}, T: []Point{{50, "p"}, {52, "-"}}},
+		{ID: "removed-before", K: "b", S: []string{"s3"}, T: []Point{{0, "p"}, {10, "-"}}},
+		{ID: "changes-later", K: "b", S: []string{"s3"}, T: []Point{{0, "p"}, {55, "f"}}},
+	}}
+	base, tail := splitService(doc, 50)
+	eq(t, tail.From, 50)
+	var ids []string
+	for _, unit := range base.Units {
+		ids = append(ids, unit.ID)
+		for _, point := range unit.T {
+			if point.Idx >= 50 {
+				t.Errorf("base holds a point of version %d", point.Idx)
+			}
+		}
+	}
+	eq(t, ids, []string{"before-only", "both", "removed-before", "changes-later"})
+	eq(t, tail.C, []tailChange{{1, []Point{{50, "f"}, {57, "p"}}}, {3, []Point{{55, "f"}}}})
+	eq(t, len(tail.N), 1)
+
+	// What a reader does: append the tail's points, add the new checks.
+	merged := map[string][]Point{}
+	for _, unit := range base.Units {
+		merged[unit.ID] = append([]Point{}, unit.T...)
+	}
+	for _, change := range tail.C {
+		id := base.Units[change.N].ID
+		merged[id] = append(merged[id], change.T...)
+	}
+	for _, unit := range tail.N {
+		merged[unit.ID] = unit.T
+	}
+	eq(t, len(merged), len(doc.Units))
+	for _, unit := range doc.Units {
+		eq(t, merged[unit.ID], unit.T)
+	}
+
+	// Split at the first version, everything is in the tail and the base is empty.
+	base, tail = splitService(doc, 0)
+	eq(t, len(base.Units), 0)
+	eq(t, len(tail.N), len(doc.Units))
+	eq(t, base.Slug, "s3")
+
+	// A base does not change while its block lasts: later points only reach the tail.
+	later := doc
+	later.Units = append([]unitOut{}, doc.Units...)
+	later.Units[0].T = append(append([]Point{}, doc.Units[0].T...), Point{80, "p"})
+	again, _ := splitService(later, 50)
+	first, _ := splitService(doc, 50)
+	eq(t, again, first)
 }
 
 func TestSitemap(t *testing.T) {

@@ -6,8 +6,8 @@
   const PAGE = 100;
 
   let slug = "";
-  let summary = null; // entry of summary.json
-  let data = null; // data/services/<slug>.json
+  let summary = null; // the service's entry in index.json
+  let data = null; // the checks of the service (App.loadService)
   let idx = 0;
   let base = null;
   let announceTimer = null;

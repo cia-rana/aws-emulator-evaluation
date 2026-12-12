@@ -194,6 +194,22 @@
     return out;
   }
 
+  // Services used to be kept as one file each; drop those copies, once.
+  function dropOldCopies() {
+    if (!window.caches || localStorage.getItem("cleaned") === "1") return;
+    caches.open(DATA_CACHE)
+      .then((cache) => cache.keys().then((keys) => Promise.all(keys
+        .filter((request) => new URL(request.url).pathname.includes("/data/services/"))
+        .map((request) => cache.delete(request)))))
+      .then(() => {
+        for (const key of Object.keys(localStorage)) {
+          if (key.startsWith("h:")) localStorage.removeItem(key);
+        }
+        localStorage.setItem("cleaned", "1");
+      })
+      .catch(() => {});
+  }
+
   // The service worker (sw.js) keeps scripts and styles by content hash.
   function registerWorker() {
     if (!("serviceWorker" in navigator)) return;
@@ -349,7 +365,7 @@
     });
   };
 
-  // Service files are addressed by content hash (from summary.json) and kept in
+  // Service files are addressed by content hash (from index.json) and kept in
   // Cache Storage, so a file is downloaded again only when its content changed.
   const DATA_CACHE = "data-v1";
   const pending = new Map();
@@ -379,10 +395,6 @@
     return response.json();
   }
 
-  function remember(slug, hash) {
-    store("h:" + slug, hash);
-  }
-
   async function matchesHash(buffer, hash) {
     if (!window.crypto || !crypto.subtle) return false;
     const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", buffer));
@@ -390,38 +402,53 @@
     return hex.join("") === hash;
   }
 
-  /** A service file, using the request boot.js started early when it is the right one. */
-  async function getService(slug, hash) {
-    const path = "data/services/" + encodeURIComponent(slug) + ".json";
-    const early = window.__early && window.__early.service;
-    if (early && early.slug === slug) {
-      window.__early.service = null;
-      try {
-        if (early.cached && early.hash === hash) {
-          const hit = await early.cached;
-          if (hit) return hit.json();
-        } else if (early.response) {
-          const response = await early.response;
-          const buffer = response.ok ? await response.arrayBuffer() : null;
-          // Only trust the unhashed copy if it is exactly the file summary.json names.
-          if (buffer && (await matchesHash(buffer, hash))) {
-            if (window.caches) {
-              caches.open(DATA_CACHE)
-                .then((cache) => cache.put(path + "?h=" + hash,
-                  new Response(buffer, { headers: { "Content-Type": "application/json" } })))
-                .catch(() => {});
-            }
-            remember(slug, hash);
-            return JSON.parse(new TextDecoder().decode(buffer));
+  /** One of a service's two files, using the request boot.js started early when it is the right one. */
+  async function getPart(kind, slug, hash, early) {
+    const path = "data/" + kind + "/" + encodeURIComponent(slug) + ".json";
+    try {
+      if (early && early.cached && early.hash === hash) {
+        const hit = await early.cached;
+        if (hit) return hit.json();
+      } else if (early && early.response) {
+        const response = await early.response;
+        const buffer = response.ok ? await response.arrayBuffer() : null;
+        // Only trust the unhashed copy if it is exactly the file index.json names.
+        if (buffer && (await matchesHash(buffer, hash))) {
+          if (window.caches) {
+            caches.open(DATA_CACHE)
+              .then((cache) => cache.put(path + "?h=" + hash,
+                new Response(buffer, { headers: { "Content-Type": "application/json" } })))
+              .catch(() => {});
           }
+          store(kind + ":" + slug, hash);
+          return JSON.parse(new TextDecoder().decode(buffer));
         }
-      } catch (e) {
-        /* fall through to the ordinary request */
       }
+    } catch (e) {
+      /* fall through to the ordinary request */
     }
     const doc = await getHashed(path, hash);
-    remember(slug, hash);
+    store(kind + ":" + slug, hash);
     return doc;
+  }
+
+  // A service's checks come in two files: the base, which changes only once
+  // in many releases and so is nearly always already in this browser, and the
+  // tail, the small rest that a release changes. Together they are the checks
+  // with all their change points.
+  async function getService(svc) {
+    let early = window.__early && window.__early.service;
+    if (early && early.slug === svc.slug) window.__early.service = null;
+    else early = null;
+    const [base, tail] = await Promise.all([
+      getPart("base", svc.slug, svc.bh, early && early.base),
+      getPart("tail", svc.slug, svc.th, early && early.tail),
+    ]);
+    const units = base.units;
+    for (const [n, points] of tail.c) units[n].t = units[n].t.concat(points);
+    for (const unit of tail.n) units.push(unit);
+    units.sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+    return { slug: base.slug, id: base.id, name: base.name, units };
   }
 
   App.getHashed = getHashed;
@@ -433,7 +460,7 @@
       const promise = !svc
         ? Promise.reject(new Error("unknown service " + slug))
         : kind === "services"
-          ? getService(slug, svc.h)
+          ? getService(svc)
           : getHashed("data/" + kind + "/" + encodeURIComponent(slug) + ".json", svc[hashKey]);
       promise.catch(() => pending.delete(id));
       pending.set(id, promise);
@@ -1133,6 +1160,11 @@
       if (App.initSearchBox) App.initSearchBox();
       countVisit();
       registerWorker();
+      try {
+        dropOldCopies();
+      } catch (e) {
+        /* storage unavailable: nothing to clean */
+      }
     } catch (error) {
       console.error(error);
       App.showError(error.userKey || "error.load");
