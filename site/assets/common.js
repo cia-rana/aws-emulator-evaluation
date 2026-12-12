@@ -650,10 +650,14 @@
     return [text.slice(0, dot), el("span", { class: "decimals", text: text.slice(dot) })];
   };
 
+  // The difference between two rates, in points. It is taken between the
+  // rates as they are shown (cut to the same number of decimals), so that
+  // "75.2% → 77.9%" always comes with "+2.7", never with "+2.6".
   App.pointsDelta = function (from, to, digits = 3) {
     if (from === null || to === null) return "–";
     const scale = 10 ** digits;
-    const delta = Math.round((to - from) * 100 * scale) / scale;
+    const shown = (rate) => Math.floor(rate * 100 * scale + 1e-6);
+    const delta = (shown(to) - shown(from)) / scale;
     const sign = delta === 0 ? "±" : delta > 0 ? "+" : "−";
     return sign + Math.abs(delta).toFixed(digits) + " " + App.t("points");
   };
