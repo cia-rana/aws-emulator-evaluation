@@ -72,18 +72,18 @@
       <h1 data-i18n="search.h1">Search checks</h1>
       <span data-hint="search.lede" data-hint-label="help.search"></span>
     </div>
-    <p id="loading" class="muted" data-i18n="loading">Loading…</p>
+    <p id="loading" class="sr-only" data-i18n="loading">Loading…</p>
     <noscript><p class="notice">This page needs JavaScript to show the evaluation data. / 評価データの表示には JavaScript が必要です。</p></noscript>
 
     <section data-app aria-labelledby="h-services">
       <h2 id="h-services" data-i18n="search.services">Services</h2>
-      <div id="services"></div>
+      <div id="services" class="skel skel-line"></div>
     </section>
 
     <section data-app aria-labelledby="h-checks">
       <h2 id="h-checks" data-i18n="search.checks">Checks</h2>
       <p id="status" class="muted" role="status"></p>
-      <div id="checks"></div>
+      <div id="checks" class="skel skel-table"></div>
       <span id="search-results" hidden></span>
     </section>
   </main>

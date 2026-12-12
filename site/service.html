@@ -75,7 +75,7 @@
     </nav>
     <h1 id="title"></h1>
     <p id="subtitle" class="lede"></p>
-    <p id="loading" class="muted" data-i18n="loading">Loading…</p>
+    <p id="loading" class="sr-only" data-i18n="loading">Loading…</p>
     <noscript><p class="notice">This page needs JavaScript to show the evaluation data. / 評価データの表示には JavaScript が必要です。</p></noscript>
 
     <section data-app aria-labelledby="h-summary">
@@ -91,8 +91,14 @@
         </div>
       </div>
       <p id="comparing" class="notice" hidden></p>
-      <dl id="tiles" class="tiles"></dl>
-      <div id="overall"></div>
+      <dl id="tiles" class="tiles">
+        <div class="tile tile-hero"><dt data-i18n="stat.rate">Pass rate</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.passed">Passed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.failed">Failed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.skipped">Skipped</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.units">Total checks</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+      </dl>
+      <div id="overall" class="skel skel-bar"></div>
     </section>
 
     <section data-app aria-labelledby="h-trend">
@@ -100,7 +106,7 @@
         <h2 id="h-trend" data-i18n="trend.h2">Pass rate over time</h2>
         <span data-hint="trend.hint" data-hint-label="help.chart"></span>
       </div>
-      <div id="trend"></div>
+      <div id="trend" class="skel skel-chart"></div>
     </section>
 
     <section data-app aria-labelledby="h-ops">
@@ -108,7 +114,7 @@
         <h2 id="h-ops" data-i18n="ops.h2">Operations</h2>
         <span id="ops-hint"></span>
       </div>
-      <div id="ops"></div>
+      <div id="ops" class="skel skel-table"></div>
     </section>
 
     <section data-app aria-labelledby="h-units">

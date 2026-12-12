@@ -73,7 +73,7 @@
       <h1 data-i18n="index.h1">AWS Emulator support status</h1>
       <span data-hint="index.lede" data-hint-label="help.page"></span>
     </div>
-    <p id="loading" class="muted" data-i18n="loading">Loading…</p>
+    <p id="loading" class="sr-only" data-i18n="loading">Loading…</p>
     <noscript><p class="notice">This page needs JavaScript to show the evaluation data. / 評価データの表示には JavaScript が必要です。</p></noscript>
 
     <section data-app aria-labelledby="h-summary">
@@ -83,8 +83,15 @@
           <select id="version"></select>
         </label>
       </div>
-      <dl id="tiles" class="tiles"></dl>
-      <div id="overall"></div>
+      <dl id="tiles" class="tiles">
+        <div class="tile tile-hero"><dt data-i18n="stat.rate">Pass rate</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.passed">Passed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.failed">Failed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.skipped">Skipped</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.units">Total checks</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile"><dt data-i18n="stat.services">Services</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+      </dl>
+      <div id="overall" class="skel skel-bar skel-bar-meta"></div>
     </section>
 
     <section data-app aria-labelledby="h-trend">
@@ -92,7 +99,7 @@
         <h2 id="h-trend" data-i18n="trend.h2">Pass rate over time</h2>
         <span data-hint="trend.hint" data-hint-label="help.chart"></span>
       </div>
-      <div id="trend"></div>
+      <div id="trend" class="skel skel-chart"></div>
     </section>
 
     <section data-app aria-labelledby="h-services">
@@ -114,7 +121,7 @@
         <button id="scope" type="button"></button>
         <span id="services-count" class="muted"></span>
       </div>
-      <div id="services"></div>
+      <div id="services" class="skel skel-table"></div>
     </section>
   </main>
 

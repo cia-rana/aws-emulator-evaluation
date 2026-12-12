@@ -19,6 +19,8 @@ func main() {
 	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if *delay > 0 && strings.HasPrefix(r.URL.Path, "/data/") {
 			time.Sleep(*delay)
+			// Not from the browser's cache either, or only the first visit is slow.
+			w.Header().Set("Cache-Control", "no-store")
 		}
 		files.ServeHTTP(w, r)
 	})
