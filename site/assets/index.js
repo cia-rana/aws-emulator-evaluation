@@ -116,7 +116,6 @@
     const visible = rows.filter((row) => {
       if (majorOnly && !MAJOR.has(row.slug)) return false;
       if (show === "failing" && row.f === 0) return false;
-      if (show === "passing" && row.f > 0) return false;
       return !query || row.slug.includes(query) || row.name.toLowerCase().includes(query);
     });
 
