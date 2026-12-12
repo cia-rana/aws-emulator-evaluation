@@ -40,7 +40,6 @@
 
     const [p, f, s] = App.countsAt(summary.t, idx);
     const before = base === null ? null : App.countsAt(summary.t, base);
-    const note = (i) => (before ? App.signed([p, f, s][i] - before[i]) : null);
     App.setMeta(
       App.t("service.metaTitle", { name: slug }) + " · " + App.t("site.title"),
       App.t("service.metaDescription", {
@@ -54,17 +53,8 @@
       comparing.textContent = App.t("service.comparing", { from: App.versions[base].tag, to: tag });
     }
 
-    const tiles = $("tiles");
-    tiles.textContent = "";
-    tiles.append(
-      App.tile(App.t("stat.rate"), App.pctParts(App.rate(p, f, s)),
-        before ? App.pointsDelta(App.rate(...before), App.rate(p, f, s)) : null, "tile-hero"),
-      App.tile(App.t("stat.passed"), App.num(p), note(0)),
-      App.tile(App.t("stat.failed"), App.num(f), note(1)),
-      App.tile(App.t("stat.skipped"), App.num(s), note(2)),
-      App.tile(App.t("stat.units"), App.num(p + f + s),
-        before ? App.signed(p + f + s - before[0] - before[1] - before[2]) : null)
-    );
+    // Compared with another version, the tiles are those of the comparison page.
+    $("tiles").replaceChildren(...App.summaryTiles([p, f, s], before));
 
     renderChangeTiles();
 
@@ -95,11 +85,11 @@
       const change = App.classify(App.stateAt(unit.t, from), App.stateAt(unit.t, idx));
       if (change !== "unchanged") counts[change]++;
     }
-    tiles.append(...App.CHANGE_ORDER.map((name) =>
-      App.tile(App.t("change." + name), App.num(counts[name]),
-        ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null)));
-    since.textContent = App.t(base !== null ? "service.changesFrom" : "service.changesSince",
-      { tag: App.versions[from].tag });
+    tiles.append(...App.changeTiles(counts));
+    // With a version to compare with, the notice above says which, as the
+    // version lists do on the comparison page.
+    since.hidden = base !== null;
+    since.textContent = App.t("service.changesSince", { tag: App.versions[from].tag });
   }
 
   function renderTrend() {

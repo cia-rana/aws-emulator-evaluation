@@ -25,19 +25,7 @@
   function renderTiles() {
     const a = App.versions[from];
     const b = App.versions[to];
-    const rateA = App.rate(a.p, a.f, a.s);
-    const rateB = App.rate(b.p, b.f, b.s);
-    const tiles = $("tiles");
-    tiles.textContent = "";
-    tiles.append(
-      App.tile(App.t("stat.rate"), [...App.pctParts(rateA), " → ", ...App.pctParts(rateB)],
-        App.pointsDelta(rateA, rateB), "tile-hero tile-wide"),
-      App.tile(App.t("stat.passed"), App.num(b.p), App.signed(b.p - a.p)),
-      App.tile(App.t("stat.failed"), App.num(b.f), App.signed(b.f - a.f)),
-      App.tile(App.t("stat.skipped"), App.num(b.s), App.signed(b.s - a.s)),
-      App.tile(App.t("stat.units"), App.num(b.p + b.f + b.s),
-        App.signed(b.p + b.f + b.s - a.p - a.f - a.s))
-    );
+    $("tiles").replaceChildren(...App.summaryTiles([b.p, b.f, b.s], [a.p, a.f, a.s]));
   }
 
   function renderServices(services) {
@@ -205,9 +193,8 @@
       for (const item of entry.changes.values()) totals[item.change]++;
     }
     if (totals || services.length === 0) {
-      tiles.append(...App.CHANGE_ORDER.map((name) =>
-        App.tile(App.t("change." + name), App.num(totals ? totals[name] : 0),
-          ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null)));
+      tiles.append(...App.changeTiles(totals ||
+        Object.fromEntries(App.CHANGE_ORDER.map((name) => [name, 0]))));
     }
     tiles.hidden = tiles.childElementCount === 0;
     if (services.length === 0 || (totals && App.CHANGE_ORDER.every((name) => totals[name] === 0))) {

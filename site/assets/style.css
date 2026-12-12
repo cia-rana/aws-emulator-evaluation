@@ -342,6 +342,21 @@ main.wrap {
   visibility: hidden;
 }
 
+/* Compared with another version, the pass rate shows both, on two columns. */
+.booting.with-base #tiles .tile-hero {
+  grid-column: span 2;
+}
+
+.booting.with-base #change-since {
+  display: none;
+}
+
+@media (max-width: 22rem) {
+  .booting.with-base #tiles .tile-hero {
+    grid-column: auto;
+  }
+}
+
 /* The room for two lists of changes, closed. */
 .booting .skel-lists {
   min-height: 4.3125rem;

@@ -791,6 +791,41 @@
     return bar;
   };
 
+  /**
+   * The tiles of a summary: pass rate, passed, failed, skipped and all
+   * checks, from [passed, failed, skipped]. With the counts of an earlier
+   * version, as on the comparison page and on a service page compared with
+   * another version, each tile also says how it changed.
+   */
+  App.summaryTiles = function (after, before) {
+    const [p, f, s] = after;
+    const rate = App.rate(p, f, s);
+    if (!before) {
+      return [
+        App.tile(App.t("stat.rate"), App.pctParts(rate), null, "tile-hero"),
+        App.tile(App.t("stat.passed"), App.num(p)),
+        App.tile(App.t("stat.failed"), App.num(f)),
+        App.tile(App.t("stat.skipped"), App.num(s)),
+        App.tile(App.t("stat.units"), App.num(p + f + s)),
+      ];
+    }
+    const [bp, bf, bs] = before;
+    const rateBefore = App.rate(bp, bf, bs);
+    return [
+      App.tile(App.t("stat.rate"), [...App.pctParts(rateBefore), " → ", ...App.pctParts(rate)],
+        App.pointsDelta(rateBefore, rate), "tile-hero tile-wide"),
+      App.tile(App.t("stat.passed"), App.num(p), App.signed(p - bp)),
+      App.tile(App.t("stat.failed"), App.num(f), App.signed(f - bf)),
+      App.tile(App.t("stat.skipped"), App.num(s), App.signed(s - bs)),
+      App.tile(App.t("stat.units"), App.num(p + f + s), App.signed(p + f + s - bp - bf - bs)),
+    ];
+  };
+
+  /** The tiles of the checks changed, from {fixed, regressed, ...}. */
+  App.changeTiles = (counts) => App.CHANGE_ORDER.map((name) =>
+    App.tile(App.t("change." + name), App.num(counts[name]),
+      ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null));
+
   App.tile = function (label, value, note, extraClass) {
     return el(
       "div",
