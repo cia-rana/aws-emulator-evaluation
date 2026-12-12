@@ -148,6 +148,8 @@
     return [list, more];
   }
 
+  const openGroups = new Set(); // names of the lists of changes that are open
+
   function renderChanges(services) {
     const target = $("changes");
     target.textContent = "";
@@ -188,9 +190,15 @@
       const items = groups.get(name);
       if (items.length === 0) continue;
       items.sort((x, y) => x.id.localeCompare(y.id));
-      const details = el("details", { open: name === "regressed" || name === "fixed" },
+      // Closed at first; a list that the reader opened stays open when the page is redrawn.
+      const details = el("details", {},
         el("summary", {}, el("strong", { text: App.t("change." + name) }), " — ",
           App.t("diff.listCount", { n: App.num(items.length) })));
+      details.open = openGroups.has(name);
+      details.addEventListener("toggle", () => {
+        if (details.open) openGroups.add(name);
+        else openGroups.delete(name);
+      });
       details.append(...changeList(items, toTag, fromTag));
       target.append(details);
     }
