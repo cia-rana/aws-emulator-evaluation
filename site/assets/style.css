@@ -311,7 +311,7 @@ section {
 
 /* The first section follows the page title closely. */
 main > section:first-of-type {
-  margin-top: 1.5rem;
+  margin-top: 1.25rem;
 }
 
 .section-head {
@@ -437,6 +437,26 @@ main > section:first-of-type {
 
 .tile-hero .tile-value {
   font-size: 2rem;
+}
+
+/* A tile holding two values ("82.5% → 82.6%") takes two columns, so that
+   it stays on one line and does not make the whole row taller. */
+.tile-wide {
+  grid-column: span 2;
+}
+
+.tile-wide .tile-value {
+  white-space: nowrap;
+}
+
+@media (max-width: 22rem) {
+  .tile-wide {
+    grid-column: auto;
+  }
+
+  .tile-wide .tile-value {
+    white-space: normal;
+  }
 }
 
 .tile-note {
@@ -935,7 +955,7 @@ td details {
 }
 
 .head-row-page {
-  margin-bottom: 0;
+  margin-bottom: 0.5rem;
 }
 
 /* A heading's box is centred on its line, which includes the room below

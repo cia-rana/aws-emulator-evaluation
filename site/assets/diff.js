@@ -30,7 +30,7 @@
     tiles.textContent = "";
     tiles.append(
       App.tile(App.t("stat.rate"), App.pct(rateA) + " → " + App.pct(rateB),
-        App.pointsDelta(rateA, rateB), "tile-hero"),
+        App.pointsDelta(rateA, rateB), "tile-hero tile-wide"),
       App.tile(App.t("stat.passed"), App.num(b.p), App.signed(b.p - a.p)),
       App.tile(App.t("stat.failed"), App.num(b.f), App.signed(b.f - a.f)),
       App.tile(App.t("stat.skipped"), App.num(b.s), App.signed(b.s - a.s)),
