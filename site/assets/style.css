@@ -245,6 +245,23 @@ pre {
   gap: 0.4rem;
 }
 
+/* The label above its control. */
+.field-stacked {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+
+.field-stacked > span {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+/* Buttons between stacked fields line up with the controls, not the labels. */
+.controls.controls-stacked {
+  align-items: flex-end;
+}
+
 select,
 input[type="search"],
 button {
