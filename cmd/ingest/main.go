@@ -11,7 +11,10 @@
 //	data/summary.json           per-service pass/fail/skipped change points
 //	data/services/<slug>.json   per-service checks with outcome change points
 //	data/details/<slug>.json    failure details and per-operation step counts
-//	data/search/<n>.json        names of all current checks, for the site search
+//	data/search/                names of all current checks, for the site search:
+//	                            a word list (dict.json), the checks containing
+//	                            each word (t-<word>.json, b<n>.json), and the
+//	                            complete list (<n>.json) as a fallback
 //
 // Only the standard library is used.
 package main
@@ -58,6 +61,10 @@ const (
 	// The search index is split so that a release which adds checks to a few
 	// services only changes a few of the files a browser has already stored.
 	searchShards = 16
+	// Words found in at least this many checks get a file of their own; the
+	// rest share searchBuckets files, chosen by a hash of the word.
+	searchHeavy   = 150
+	searchBuckets = 512
 
 	maxDetailSteps      = 60
 	maxDetailValueChars = 600
@@ -234,8 +241,10 @@ type indexService struct {
 type indexDoc struct {
 	Schema   int            `json:"schema"`
 	Services []indexService `json:"services"`
-	// Search holds the content hash of each search shard, in order.
-	Search []string `json:"search"`
+	// Search holds the content hash of each file of the complete search list,
+	// and SearchDict that of the word list.
+	Search     []string `json:"search"`
+	SearchDict string   `json:"searchDict"`
 }
 
 // searchDoc lists checks as [name, service slug, more service slugs...].
@@ -245,10 +254,119 @@ type searchDoc struct {
 	Units [][]string `json:"units"`
 }
 
-func searchShard(slug string) int {
+func fnv32(text string) uint32 {
 	h := fnv.New32a()
-	h.Write([]byte(slug))
-	return int(h.Sum32() % searchShards)
+	h.Write([]byte(text))
+	return h.Sum32()
+}
+
+func searchShard(slug string) int { return int(fnv32(slug) % searchShards) }
+
+// searchBucket must stay in step with the same function in site/assets/search.js.
+func searchBucket(word string) int { return int(fnv32(word) % searchBuckets) }
+
+// searchDict lets the site fetch only the checks that can match a query:
+// it lists every word with the number of checks containing it, and the
+// content hashes of the files that hold those checks.
+type searchDict struct {
+	// Words is "word count" per line, sorted by word.
+	Words   string            `json:"words"`
+	Buckets []string          `json:"buckets"`
+	Heavy   map[string]string `json:"heavy"`
+}
+
+// searchBucketDoc maps each word of a bucket to the checks containing it.
+type searchBucketDoc struct {
+	Words map[string][][]string `json:"words"`
+}
+
+var wordSplit = regexp.MustCompile(`[^a-z0-9]+`)
+
+// searchWords returns the distinct words of a check: runs of letters and
+// digits, two characters or longer, from its name and its service slugs.
+func searchWords(entry []string) []string {
+	seen := map[string]bool{}
+	var words []string
+	for _, text := range entry {
+		for _, word := range wordSplit.Split(strings.ToLower(text), -1) {
+			if len(word) >= 2 && !seen[word] {
+				seen[word] = true
+				words = append(words, word)
+			}
+		}
+	}
+	return words
+}
+
+// writeSearch writes the search files and returns the hashes for index.json.
+func writeSearch(dataDir string, entries [][]string) (shardHashes []string, dictHash string, err error) {
+	dir := filepath.Join(dataDir, "search")
+	wanted := map[string]bool{"dict.json": true}
+	write := func(name string, doc any) (string, error) {
+		wanted[name] = true
+		return writeJSON(filepath.Join(dir, name), doc)
+	}
+
+	// The complete list, for queries too broad to narrow down.
+	shards := make([]searchDoc, searchShards)
+	for i := range shards {
+		shards[i].Units = [][]string{}
+	}
+	postings := map[string][][]string{}
+	for _, entry := range entries {
+		shard := &shards[searchShard(entry[1])]
+		shard.Units = append(shard.Units, entry)
+		for _, word := range searchWords(entry) {
+			postings[word] = append(postings[word], entry)
+		}
+	}
+	for i := range shards {
+		hash, err := write(fmt.Sprintf("%d.json", i), shards[i])
+		if err != nil {
+			return nil, "", err
+		}
+		shardHashes = append(shardHashes, hash)
+	}
+
+	words := make([]string, 0, len(postings))
+	for word := range postings {
+		words = append(words, word)
+	}
+	sort.Strings(words)
+
+	dict := searchDict{Buckets: make([]string, searchBuckets), Heavy: map[string]string{}}
+	buckets := make([]searchBucketDoc, searchBuckets)
+	for i := range buckets {
+		buckets[i].Words = map[string][][]string{}
+	}
+	var lines strings.Builder
+	for i, word := range words {
+		if i > 0 {
+			lines.WriteByte('\n')
+		}
+		fmt.Fprintf(&lines, "%s %d", word, len(postings[word]))
+		if len(postings[word]) >= searchHeavy {
+			hash, err := write("t-"+word+".json", searchDoc{Units: postings[word]})
+			if err != nil {
+				return nil, "", err
+			}
+			dict.Heavy[word] = hash
+		} else {
+			buckets[searchBucket(word)].Words[word] = postings[word]
+		}
+	}
+	dict.Words = lines.String()
+	for i := range buckets {
+		hash, err := write(fmt.Sprintf("b%d.json", i), buckets[i])
+		if err != nil {
+			return nil, "", err
+		}
+		dict.Buckets[i] = hash
+	}
+	if dictHash, err = writeJSON(filepath.Join(dir, "dict.json"), dict); err != nil {
+		return nil, "", err
+	}
+	return shardHashes, dictHash, removeStale(dir, wanted)
 }
 
 type unitOut struct {
@@ -537,10 +655,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		}
 		details[sid] = &detailDoc{Ops: ops, D: map[string]*Detail{}}
 	}
-	search := make([]searchDoc, searchShards)
-	for i := range search {
-		search[i].Units = [][]string{}
-	}
+	var searchEntries [][]string
 	for _, id := range ids {
 		unit := state.Units[id]
 		out := unitOut{ID: id, K: unit.Kind, T: unit.T, S: make([]string, len(unit.Services))}
@@ -548,8 +663,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 			out.S[i] = state.Slugs[sid]
 		}
 		if unit.lastCode() != absent && len(out.S) > 0 {
-			shard := &search[searchShard(out.S[0])]
-			shard.Units = append(shard.Units, append([]string{id}, out.S...))
+			searchEntries = append(searchEntries, append([]string{id}, out.S...))
 		}
 		for _, sid := range unit.Services {
 			services[sid].Units = append(services[sid].Units, out)
@@ -597,17 +711,8 @@ func saveState(state *State, dataDir string, now time.Time) error {
 			return err
 		}
 	}
-	shardNames := map[string]bool{}
-	for i := range search {
-		name := fmt.Sprintf("%d.json", i)
-		shardNames[name] = true
-		hash, err := writeJSON(filepath.Join(dataDir, "search", name), search[i])
-		if err != nil {
-			return err
-		}
-		index.Search = append(index.Search, hash)
-	}
-	if err := removeStale(filepath.Join(dataDir, "search"), shardNames); err != nil {
+	var err error
+	if index.Search, index.SearchDict, err = writeSearch(dataDir, searchEntries); err != nil {
 		return err
 	}
 	if _, err := writeJSON(filepath.Join(dataDir, "summary.json"), summary); err != nil {
@@ -619,7 +724,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	if versions == nil {
 		versions = []versionOut{}
 	}
-	_, err := writeJSON(filepath.Join(dataDir, "versions.json"), versionsDoc{
+	_, err = writeJSON(filepath.Join(dataDir, "versions.json"), versionsDoc{
 		Schema:      dataSchema,
 		Source:      sourceRepo,
 		GeneratedAt: now.UTC().Format(time.RFC3339),
@@ -1180,7 +1285,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json", "search/0.json"} {
+	for _, name := range []string{"versions.json", "index.json", "search/dict.json"} {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}

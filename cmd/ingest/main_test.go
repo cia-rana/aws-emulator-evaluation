@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -164,6 +165,9 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 			names = append(names, name)
 			continue
 		}
+		if name[len("search/")] < '0' || name[len("search/")] > '9' {
+			continue // word files; see TestSearchWordFiles
+		}
 		shards++
 		var doc searchDoc
 		if err := json.Unmarshal([]byte(content), &doc); err != nil {
@@ -217,6 +221,56 @@ func TestHashesTrackContent(t *testing.T) {
 	eq(t, after["dynamodb"], before["dynamodb"])
 	if after["s3"] == before["s3"] {
 		t.Fatal("s3 changed in v3, so its hashes must change")
+	}
+}
+
+func TestSearchWords(t *testing.T) {
+	eq(t, searchWords([]string{"kms__s3.Put-Object_v2-a", "s3", "kms"}),
+		[]string{"kms", "s3", "put", "object", "v2"})
+}
+
+func TestSearchWordFiles(t *testing.T) {
+	dir := t.TempDir()
+	var entries [][]string
+	// "common" is in enough checks to get its own file; "rare7" is not.
+	for i := 0; i < searchHeavy; i++ {
+		entries = append(entries, []string{"common-rare" + strings.Repeat("x", i%3) + string(rune('0'+i%10)), "s3"})
+	}
+	if _, _, err := writeSearch(dir, entries); err != nil {
+		t.Fatal(err)
+	}
+	var dict searchDict
+	if err := readJSON(filepath.Join(dir, "search", "dict.json"), &dict); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := dict.Heavy["common"]; !ok {
+		t.Fatal("a word in many checks must get its own file")
+	}
+	if !strings.Contains("\n"+dict.Words+"\n", fmt.Sprintf("\ncommon %d\n", searchHeavy)) {
+		t.Fatalf("word list lacks the count of common: %q", dict.Words)
+	}
+	var heavy searchDoc
+	if err := readJSON(filepath.Join(dir, "search", "t-common.json"), &heavy); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, len(heavy.Units), searchHeavy)
+
+	var bucket searchBucketDoc
+	name := fmt.Sprintf("b%d.json", searchBucket("rare7"))
+	if err := readJSON(filepath.Join(dir, "search", name), &bucket); err != nil {
+		t.Fatal(err)
+	}
+	// The name is "common-rare7" when i%3 == 0 and i%10 == 7.
+	want := 0
+	for i := 0; i < searchHeavy; i++ {
+		if i%3 == 0 && i%10 == 7 {
+			want++
+		}
+	}
+	eq(t, len(bucket.Words["rare7"]), want)
+	eq(t, bucket.Words["rare7"][0], []string{"common-rare7", "s3"})
+	if dict.Buckets[searchBucket("rare7")] == "" {
+		t.Fatal("the word list must carry the hash of every bucket")
 	}
 }
 

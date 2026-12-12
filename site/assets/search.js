@@ -6,22 +6,15 @@
   const PAGE = 100;
 
   let query = "";
-  let units = null; // [[name, slug, ...]] once the index has been loaded
-  let failed = false;
+  let result = null; // last result of App.search, or {state: "error"}
+  let busy = false;
+  let run = 0;
   let timer = null;
 
-  const terms = () => query.toLowerCase().split(/\s+/).filter(Boolean);
-  const longEnough = () => query.trim().length >= 2;
-
-  function renderServices(words) {
+  function renderServices() {
     const target = $("services");
     target.textContent = "";
-    const hits = longEnough()
-      ? App.services.filter((svc) => {
-          const text = (svc.slug + " " + svc.name).toLowerCase();
-          return words.every((word) => text.includes(word));
-        })
-      : [];
+    const hits = result && result.services ? result.services : [];
     if (hits.length === 0) {
       target.append(el("p", { class: "muted", text: App.t("search.none") }));
       return;
@@ -30,26 +23,29 @@
       el("li", {}, el("a", { href: App.href("service.html", { s: svc.slug }), text: svc.slug })))));
   }
 
-  function renderChecks(words) {
+  function renderChecks() {
     const target = $("checks");
     const status = $("status");
     target.textContent = "";
-    if (!longEnough()) {
-      status.textContent = App.t("search.hint");
-      return;
-    }
-    if (failed) {
-      status.textContent = App.t("error.load");
-      return;
-    }
-    if (!units) {
+    if (busy) {
       status.textContent = App.t("search.loading");
       return;
     }
-    const hits = units.filter((unit) => {
-      const text = unit.join(" ").toLowerCase();
-      return words.every((word) => text.includes(word));
-    });
+    if (!result || result.state === "short") {
+      status.textContent = App.t("search.hint");
+      return;
+    }
+    if (result.state === "error") {
+      status.textContent = App.t("error.load");
+      return;
+    }
+    if (result.state === "broad") {
+      status.textContent = App.t("search.broad", { n: App.num(result.estimate) });
+      target.append(el("button", { type: "button", onclick: () => search(false),
+        text: App.t("search.showAll") }));
+      return;
+    }
+    const hits = result.hits;
     status.textContent = App.t("search.count", { n: App.num(hits.length) });
     if (hits.length === 0) return;
 
@@ -77,21 +73,25 @@
 
   function render() {
     document.title = (query ? query + " · " : "") + App.t("search.h1") + " · " + App.t("site.title");
-    const words = terms();
-    renderServices(words);
-    renderChecks(words);
+    renderServices();
+    renderChecks();
   }
 
-  // The index is only downloaded once somebody actually searches.
-  async function ensureIndex() {
-    if (units || !longEnough()) return;
+  // Typing searches with a bounded cost per keystroke; submitting has no such bound.
+  async function search(live) {
+    const mine = ++run;
+    busy = true;
+    render();
+    let next;
     try {
-      units = await App.loadSearch();
-      failed = false;
+      next = await App.search(query, live);
     } catch (error) {
       console.error(error);
-      failed = true;
+      next = { state: "error", services: [] };
     }
+    if (mine !== run) return;
+    busy = false;
+    result = next;
     render();
   }
 
@@ -99,25 +99,23 @@
     const input = $("site-search");
     query = App.params.get("q") || "";
     input.value = query;
-    // Once the index is here, typing filters it without any further request.
     input.addEventListener("input", () => {
       clearTimeout(timer);
       timer = setTimeout(() => {
         query = input.value;
         App.setParams({ q: query.trim() || null });
-        render();
-        ensureIndex();
-      }, 250);
+        search(true);
+      }, App.searchDebounceMs);
     });
     input.form.addEventListener("submit", (event) => {
       event.preventDefault();
       clearTimeout(timer);
       query = input.value;
       App.setParams({ q: query.trim() || null });
-      render();
-      ensureIndex();
+      search(false);
     });
     App.onRender(render);
-    ensureIndex();
+    // Arriving with a query means it was submitted.
+    search(false);
   });
 })();

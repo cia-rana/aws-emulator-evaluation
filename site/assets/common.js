@@ -154,6 +154,7 @@
     // Each service has its latest totals (p, f, s); `t` is added by loadTimelines.
     App.services = index.services;
     App.searchHashes = index.search || [];
+    App.searchDictHash = index.searchDict || "";
     App.tagIndex = new Map(App.versions.map((v, i) => [v.tag, i]));
     App.latest = App.versions.length - 1;
     const footer = document.getElementById("generated");
@@ -277,6 +278,8 @@
     remember(slug, hash);
     return doc;
   }
+
+  App.getHashed = getHashed;
 
   function loadHashed(kind, hashKey, slug) {
     const id = kind + "/" + slug;
@@ -771,6 +774,7 @@
       await init();
       App.render();
       initPrefetch();
+      if (App.initSearchBox) App.initSearchBox();
     } catch (error) {
       console.error(error);
       App.showError(error.userKey || "error.load");
