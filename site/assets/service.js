@@ -257,7 +257,14 @@
     if (d.cause) add("detail.cause", el("code", { text: d.cause }));
     if (d.op) add("detail.operation", el("code", { text: d.op }));
     if (d.mm) add("detail.mismatch", el("code", { text: d.mm }));
-    if (d.fs) add("detail.failedStep", d.fs + (d.ts ? " / " + d.ts : ""));
+    // The operation, mismatch and values above describe the first step that failed.
+    if (d.fs) add("detail.failedStep", App.t("detail.stepOf", { i: d.fs, total: d.ts || "?" }));
+    // Long checks keep only their first steps, so the tally is shown when complete.
+    if (d.steps && d.steps.length && (!d.ts || d.steps.length === d.ts)) {
+      const passed = d.steps.filter((step) => step[2] === "p").length;
+      add("detail.stepResults", App.t("detail.stepTally", {
+        pass: passed, fail: d.steps.length - passed, total: d.steps.length }));
+    }
     if (d.exp !== undefined) add("detail.expected", json(d.exp));
     if (d.act !== undefined) add("detail.actual", json(d.act));
     const box = el("div", { class: "detail" }, el("dl", {}, rows));
