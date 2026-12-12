@@ -12,6 +12,7 @@
 //	data/services/<slug>.json   per-service checks with outcome change points
 //	data/details/<slug>.json    failure details and per-operation step counts
 //	data/steps/<slug>.json      which steps of which checks call each operation
+//	data/history/<n>.json       per-service totals of historyChunk versions each
 //	data/search/                names of all current checks, for the site search:
 //	                            a word list (dict.json), the checks containing
 //	                            each word (t-<word>.json, b<n>.json), and the
@@ -63,6 +64,9 @@ const (
 	// The search index is split so that a release which adds checks to a few
 	// services only changes a few of the files a browser has already stored.
 	searchShards = 16
+	// Versions per history file. A full file never changes again, so readers
+	// keep it; only the newest one is fetched anew after a release.
+	historyChunk = 50
 	// Words found in at least this many checks get a file of their own; the
 	// rest share searchBuckets files, chosen by a hash of the word.
 	searchHeavy   = 150
@@ -293,6 +297,10 @@ type indexDoc struct {
 	// and SearchDict that of the word list.
 	Search     []string `json:"search"`
 	SearchDict string   `json:"searchDict"`
+	// History holds the content hash of each history file, in order, and
+	// HistoryChunk the number of versions each of them covers.
+	History      []string `json:"history"`
+	HistoryChunk int      `json:"historyChunk"`
 }
 
 // searchDoc lists checks as [name, service slug, more service slugs...].
@@ -344,6 +352,68 @@ func searchWords(entry []string) []string {
 		}
 	}
 	return words
+}
+
+// historyDoc is the totals of every service over the versions From to
+// From+historyChunk-1. Base is [passed, failed, skipped] just before From;
+// D lists the changes as [versions since the previous entry (or since From),
+// change in passed, in failed, in skipped]. Differences are small numbers,
+// which compress far better than the totals themselves.
+type historyDoc struct {
+	From  int        `json:"from"`
+	Slugs []string   `json:"slugs"`
+	Base  [][3]int   `json:"base"`
+	D     [][][4]int `json:"d"`
+}
+
+// writeHistory writes the history files and returns their hashes.
+func writeHistory(dataDir string, versions int, slugs map[string]string, timelines map[string][][4]int) ([]string, error) {
+	dir := filepath.Join(dataDir, "history")
+	sids := make([]string, 0, len(timelines))
+	for sid := range timelines {
+		sids = append(sids, sid)
+	}
+	sort.Slice(sids, func(i, j int) bool { return slugs[sids[i]] < slugs[sids[j]] })
+
+	wanted := map[string]bool{}
+	var hashes []string
+	for from := 0; from < versions; from += historyChunk {
+		doc := historyDoc{From: from, Slugs: []string{}, Base: [][3]int{}, D: [][][4]int{}}
+		for _, sid := range sids {
+			var base [3]int
+			deltas := [][4]int{}
+			prev, at := [3]int{}, from
+			exists := false
+			for _, point := range timelines[sid] {
+				counts := [3]int{point[1], point[2], point[3]}
+				exists = exists || point[0] < from+historyChunk
+				switch {
+				case point[0] < from:
+					base, prev = counts, counts
+				case point[0] < from+historyChunk:
+					deltas = append(deltas, [4]int{point[0] - at, counts[0] - prev[0], counts[1] - prev[1], counts[2] - prev[2]})
+					prev, at = counts, point[0]
+				}
+			}
+			if !exists {
+				continue // the service appears in a later file
+			}
+			doc.Slugs = append(doc.Slugs, slugs[sid])
+			doc.Base = append(doc.Base, base)
+			doc.D = append(doc.D, deltas)
+		}
+		name := fmt.Sprintf("%d.json", from/historyChunk)
+		wanted[name] = true
+		hash, err := writeJSON(filepath.Join(dir, name), doc)
+		if err != nil {
+			return nil, err
+		}
+		hashes = append(hashes, hash)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return nil, err
+	}
+	return hashes, removeStale(dir, wanted)
 }
 
 // writeSearch writes the search files and returns the hashes for index.json.
@@ -778,6 +848,10 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	}
 	var err error
 	if index.Search, index.SearchDict, err = writeSearch(dataDir, searchEntries); err != nil {
+		return err
+	}
+	index.HistoryChunk = historyChunk
+	if index.History, err = writeHistory(dataDir, len(state.Versions), state.Slugs, timelines); err != nil {
 		return err
 	}
 	if _, err := writeJSON(filepath.Join(dataDir, "summary.json"), summary); err != nil {
@@ -1422,7 +1496,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "steps"} {
+	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "steps", "history/0.json"} {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}

@@ -18,7 +18,7 @@
   function changedServices() {
     const lo = Math.min(from, to);
     const hi = Math.max(from, to);
-    return App.services.filter((svc) => App.changedBetween(svc.t, lo, hi));
+    return App.services.filter((svc) => App.changedBetween(svc.t || [], lo, hi));
   }
 
   function renderTiles() {
@@ -49,8 +49,8 @@
     const fromTag = App.versions[from].tag;
     const toTag = App.versions[to].tag;
     const rows = services.map((svc) => {
-      const a = App.countsAt(svc.t, from);
-      const b = App.countsAt(svc.t, to);
+      const a = App.countsAt(svc.t || [], from);
+      const b = App.countsAt(svc.t || [], to);
       const rateA = App.rate(...a);
       const rateB = App.rate(...b);
       return {
@@ -213,7 +213,14 @@
     renderChanges(services);
   }
 
-  function setState(nextFrom, nextTo) {
+  async function setState(nextFrom, nextTo) {
+    try {
+      await App.loadHistory(nextFrom, nextTo);
+    } catch (error) {
+      console.error(error);
+      App.showError("error.load");
+      return;
+    }
     from = nextFrom;
     to = nextTo;
     App.setParams({ from: App.versions[from].tag, to: App.versions[to].tag });
@@ -221,9 +228,9 @@
   }
 
   App.start(async () => {
-    await App.loadTimelines();
     to = App.versionParam("to", App.latest);
     from = App.versionParam("from", Math.max(0, to - 1));
+    await App.loadHistory(from, to);
     $("from").addEventListener("change", (e) => setState(App.tagIndex.get(e.target.value), to));
     $("to").addEventListener("change", (e) => setState(from, App.tagIndex.get(e.target.value)));
     $("swap").addEventListener("click", () => setState(to, from));

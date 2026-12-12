@@ -178,36 +178,68 @@
     ]);
     App.meta = versions;
     App.versions = versions.versions;
-    // Each service has its latest totals (p, f, s); `t` is added by loadTimelines.
+    // Each service has its latest totals (p, f, s); `t` is added by loadHistory.
     App.services = index.services;
     App.searchHashes = index.search || [];
     App.searchDictHash = index.searchDict || "";
+    App.historyHashes = index.history || [];
+    App.historyChunk = index.historyChunk || 50;
     App.tagIndex = new Map(App.versions.map((v, i) => [v.tag, i]));
     App.latest = App.versions.length - 1;
     const footer = document.getElementById("generated");
     if (footer) footer.dataset.date = versions.generatedAt;
   };
 
-  let timelines = null;
-  /**
-   * Adds the per-version history (`t`) to every service. It is a larger file
-   * that grows with each release, so pages ask for it only when they show an
-   * older version or compare two.
-   */
-  App.loadTimelines = function () {
-    if (!timelines) {
-      timelines = take("summary", "data/summary.json").then((doc) => {
-        const bySlug = new Map(doc.services.map((svc) => [svc.slug, svc.t]));
-        for (const svc of App.services) svc.t = bySlug.get(svc.slug) || [];
-      });
-      timelines.catch(() => { timelines = null; });
+  // Per-version totals of the services come in files of App.historyChunk
+  // versions each. A page asks only for the files covering the versions it
+  // shows; full files never change, so they are fetched once and kept.
+  const history = new Map(); // file number -> promise
+  const historyReady = new Set();
+
+  function addHistory(doc) {
+    const bySlug = new Map(App.services.map((svc) => [svc.slug, svc]));
+    doc.slugs.forEach((slug, i) => {
+      const svc = bySlug.get(slug);
+      if (!svc) return;
+      let at = doc.from;
+      const counts = doc.base[i].slice();
+      // The totals just before the file's first version. The fifth element
+      // marks it as not being a change (see App.changedBetween).
+      const points = doc.from > 0 ? [[doc.from - 0.5, ...counts, true]] : [];
+      for (const [step, dp, df, ds] of doc.d[i]) {
+        at += step;
+        counts[0] += dp;
+        counts[1] += df;
+        counts[2] += ds;
+        points.push([at, ...counts]);
+      }
+      svc.t = (svc.t || []).concat(points).sort((x, y) => x[0] - y[0]);
+    });
+  }
+
+  /** Loads the history covering the versions lo..hi (indexes, in either order). */
+  App.loadHistory = function (lo, hi) {
+    const size = App.historyChunk;
+    const jobs = [];
+    for (let n = Math.floor(Math.min(lo, hi) / size); n <= Math.floor(Math.max(lo, hi) / size); n++) {
+      if (!history.has(n)) {
+        const job = getHashed("data/history/" + n + ".json", App.historyHashes[n]).then((doc) => {
+          addHistory(doc);
+          historyReady.add(n);
+        });
+        job.catch(() => history.delete(n));
+        history.set(n, job);
+      }
+      jobs.push(history.get(n));
     }
-    return timelines;
+    return Promise.all(jobs);
   };
+
+  App.hasHistory = (idx) => historyReady.has(Math.floor(idx / App.historyChunk));
 
   /** [passed, failed, skipped] of a service at a version. */
   App.serviceCounts = function (svc, idx) {
-    return idx === App.latest || !svc.t ? [svc.p, svc.f, svc.s] : App.countsAt(svc.t, idx);
+    return idx === App.latest ? [svc.p, svc.f, svc.s] : App.countsAt(svc.t || [], idx);
   };
 
   /** The same per-version history, computed from the checks of one service. */
@@ -375,7 +407,7 @@
 
   /** True when a timeline has a change point in (lo, hi]. */
   App.changedBetween = function (timeline, lo, hi) {
-    return timeline.some((point) => point[0] > lo && point[0] <= hi);
+    return timeline.some((point) => !point[4] && point[0] > lo && point[0] <= hi);
   };
 
   App.classify = function (before, after) {

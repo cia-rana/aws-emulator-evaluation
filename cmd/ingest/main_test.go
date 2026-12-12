@@ -191,7 +191,7 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 		"gone": {"s3"}, "new": {"s3"},
 	})
 	sort.Strings(names)
-	eq(t, names, []string{"details/dynamodb.json", "details/s3.json", "index.json",
+	eq(t, names, []string{"details/dynamodb.json", "details/s3.json", "history/0.json", "index.json",
 		"services/dynamodb.json", "services/s3.json", "steps/dynamodb.json", "steps/s3.json",
 		"summary.json", "versions.json"})
 
@@ -279,6 +279,46 @@ func TestSearchWordFiles(t *testing.T) {
 	if dict.Buckets[searchBucket("rare7")] == "" {
 		t.Fatal("the word list must carry the hash of every bucket")
 	}
+}
+
+func TestHistoryRebuildsTimelines(t *testing.T) {
+	// 120 versions of one service whose totals change at irregular steps.
+	var timeline [][4]int
+	for i := 0; i < 120; i++ {
+		if i%7 == 0 || i == 49 || i == 50 || i == 99 {
+			timeline = append(timeline, [4]int{i, 100 + i, 30 - i%5, i % 3})
+		}
+	}
+	dir := t.TempDir()
+	hashes, err := writeHistory(dir, 120, map[string]string{"id": "svc"}, map[string][][4]int{"id": timeline})
+	if err != nil {
+		t.Fatal(err)
+	}
+	eq(t, len(hashes), 3)
+
+	var rebuilt [][4]int
+	for n := range hashes {
+		var doc historyDoc
+		if err := readJSON(filepath.Join(dir, "history", fmt.Sprintf("%d.json", n)), &doc); err != nil {
+			t.Fatal(err)
+		}
+		eq(t, doc.From, n*historyChunk)
+		eq(t, doc.Slugs, []string{"svc"})
+		// The base of a file is where the previous file ended.
+		want := [3]int{}
+		if len(rebuilt) > 0 {
+			last := rebuilt[len(rebuilt)-1]
+			want = [3]int{last[1], last[2], last[3]}
+		}
+		eq(t, doc.Base[0], want)
+		at, counts := doc.From, doc.Base[0]
+		for _, d := range doc.D[0] {
+			at += d[0]
+			counts = [3]int{counts[0] + d[1], counts[1] + d[2], counts[2] + d[3]}
+			rebuilt = append(rebuilt, [4]int{at, counts[0], counts[1], counts[2]})
+		}
+	}
+	eq(t, rebuilt, timeline)
 }
 
 func TestSitemap(t *testing.T) {

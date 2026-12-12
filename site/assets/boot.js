@@ -30,13 +30,9 @@
     versions: quiet(fetch("data/versions.json")),
     index: quiet(fetch("data/index.json")),
   });
-  // The full history is only needed for comparisons and older versions.
-  if (/\/diff\.html$/.test(location.pathname) || params.get("v")) {
-    early.summary = quiet(fetch("data/summary.json"));
-  }
 
   // The service page also needs that service's file. Its address contains a
-  // content hash from summary.json; rather than wait for that, use the copy
+  // content hash from index.json; rather than wait for that, use the copy
   // this browser already has, or fetch the file now and check it afterwards.
   var slug = params.get("s") || "";
   if (/\/service\.html$/.test(location.pathname) && /^[a-z0-9-]+$/.test(slug)) {

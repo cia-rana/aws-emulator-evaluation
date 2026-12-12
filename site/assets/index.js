@@ -10,7 +10,7 @@
 
   async function setVersion(next) {
     // Totals of the latest version come with the page; older ones need the history.
-    if (next !== App.latest) await App.loadTimelines();
+    if (next !== App.latest) await App.loadHistory(next, next);
     idx = next;
     App.setParams({ v: idx === App.latest ? null : App.versions[idx].tag });
     App.render();
@@ -63,10 +63,9 @@
   let scrubTo = null;
   function scrub(next) {
     scrubTo = next;
-    // Older versions need the history file; it is fetched once, on first use.
-    if (!App.timelinesReady) {
-      App.loadTimelines().then(() => {
-        App.timelinesReady = true;
+    // Older versions need their part of the history; it is fetched on first use.
+    if (next !== App.latest && !App.hasHistory(next)) {
+      App.loadHistory(next, next).then(() => {
         if (scrubTo !== null) scrub(scrubTo);
       }).catch((error) => console.error(error));
       return;
@@ -163,7 +162,7 @@
 
   App.start(async () => {
     idx = App.versionParam("v", App.latest);
-    if (idx !== App.latest) await App.loadTimelines();
+    if (idx !== App.latest) await App.loadHistory(idx, idx);
     $("version").addEventListener("change", (event) => setVersion(App.tagIndex.get(event.target.value)));
     $("filter").addEventListener("input", () => renderServices(serviceRows(), true));
     $("show").addEventListener("change", () => renderServices(serviceRows(), true));
