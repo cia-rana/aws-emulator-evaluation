@@ -360,6 +360,42 @@ section {
   font-size: 0.875rem;
 }
 
+.share {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-top: 1rem;
+}
+
+.share ul {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.share a,
+.share-copy {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2rem;
+  padding: 0.15rem 0.7rem;
+  color: var(--text);
+  background: var(--bg);
+  border: 1px solid var(--muted);
+  border-radius: 999px;
+  font-size: 0.875rem;
+  text-decoration: none;
+}
+
+.share a:hover,
+.share-copy:hover {
+  background: var(--surface);
+}
+
 /* ---------------------------------------------------------------- tiles */
 
 .tiles {
@@ -852,6 +888,7 @@ td details {
   .site-header nav,
   .prefs,
   .controls,
+  .share,
   .more {
     display: none;
   }

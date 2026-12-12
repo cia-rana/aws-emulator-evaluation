@@ -807,6 +807,60 @@
 
   // ---------------------------------------------------------------- start-up
 
+  // Share links are plain links to each service's share page, built from the
+  // address of the page as it is at that moment. No script of theirs is
+  // loaded, so nothing is sent to them unless a link is followed.
+  const SHARE = [
+    ["X", (url, title) => "https://x.com/intent/post?url=" + url + "&text=" + title],
+    ["Facebook", (url) => "https://www.facebook.com/sharer/sharer.php?u=" + url],
+    ["LinkedIn", (url) => "https://www.linkedin.com/sharing/share-offsite/?url=" + url],
+    ["Bluesky", (url, title) => "https://bsky.app/intent/compose?text=" + title + "%20" + url],
+    ["Hatena", (url, title) => "https://b.hatena.ne.jp/entry/panel/?url=" + url + "&btitle=" + title],
+    ["LINE", (url) => "https://social-plugins.line.me/lineit/share?url=" + url],
+  ];
+
+  function initShare() {
+    const host = document.getElementById("share");
+    if (!host) return;
+    // The language is the reader's own setting, not part of what is shared.
+    const pageUrl = () => {
+      const url = new URL(location.href);
+      url.searchParams.delete("lang");
+      url.hash = "";
+      return url.toString();
+    };
+    const label = el("span", { class: "share-label" });
+    const links = SHARE.map(([name, build]) => {
+      const link = el("a", { target: "_blank", rel: "noopener noreferrer", text: name });
+      const refresh = () => {
+        link.href = build(encodeURIComponent(pageUrl()), encodeURIComponent(document.title));
+      };
+      // The address changes as filters and versions are chosen; follow it.
+      for (const type of ["pointerdown", "focus", "mouseenter"]) link.addEventListener(type, refresh);
+      refresh();
+      return { link, name };
+    });
+    const copy = el("button", { type: "button", class: "share-copy" });
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(pageUrl());
+        App.announce(App.t("share.copied"));
+        copy.textContent = App.t("share.copied");
+        setTimeout(() => { copy.textContent = App.t("share.copy"); }, 2000);
+      } catch (error) {
+        App.announce(App.t("share.copyFailed"));
+      }
+    });
+    host.append(label, el("ul", {}, links.map(({ link }) => el("li", {}, link)), el("li", {}, copy)));
+    App.onRender(() => {
+      label.textContent = App.t("share.label");
+      copy.textContent = App.t("share.copy");
+      for (const { link, name } of links) {
+        link.setAttribute("aria-label", App.t("share.on", { name }));
+      }
+    });
+  }
+
   App.start = async function (init) {
     initPreferences();
     App.onRender(() => {
@@ -820,6 +874,7 @@
       await App.loadCore();
       if (App.versions.length === 0) throw new Error("no versions");
       await init();
+      initShare();
       App.render();
       initPrefetch();
       if (App.initSearchBox) App.initSearchBox();
