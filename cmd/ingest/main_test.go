@@ -161,8 +161,17 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 		names = append(names, name)
 	}
 	sort.Strings(names)
-	eq(t, names, []string{"details/dynamodb.json", "details/s3.json", "services/dynamodb.json",
-		"services/s3.json", "summary.json", "versions.json"})
+	eq(t, names, []string{"details/dynamodb.json", "details/s3.json", "index.json",
+		"services/dynamodb.json", "services/s3.json", "summary.json", "versions.json"})
+
+	// index.json carries the totals of the latest version.
+	var index indexDoc
+	if err := json.Unmarshal([]byte(got["index.json"]), &index); err != nil {
+		t.Fatal(err)
+	}
+	eq(t, [][3]int{{index.Services[0].P, index.Services[0].F, index.Services[0].S},
+		{index.Services[1].P, index.Services[1].F, index.Services[1].S}},
+		[][3]int{{2, 1, 0}, {2, 0, 1}})
 }
 
 func TestHashesTrackContent(t *testing.T) {

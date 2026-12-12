@@ -317,6 +317,9 @@
     base = App.versionParam("base", null);
     if (base === idx) base = null;
     data = await App.loadService(slug);
+    // The service's own history is computed from its checks, so this page
+    // never needs the site-wide history file.
+    summary = Object.assign({}, summary, { t: App.timelineOf(data.units) });
 
     $("version").addEventListener("change", (e) => setState({ idx: App.tagIndex.get(e.target.value) }));
     $("base").addEventListener("change", (e) =>

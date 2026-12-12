@@ -136,24 +136,70 @@
     return response.json();
   }
 
+  // boot.js has usually started these requests already.
+  function take(name, url) {
+    const promise = (window.__early || {})[name];
+    return promise
+      ? promise.then((r) => (r.ok ? r.json() : getJSON(url)), () => getJSON(url))
+      : getJSON(url);
+  }
+
   App.loadCore = async function () {
-    // boot.js has usually started these requests already.
-    const early = window.__early || {};
-    const take = (promise, url) =>
-      promise
-        ? promise.then((r) => (r.ok ? r.json() : getJSON(url)), () => getJSON(url))
-        : getJSON(url);
-    const [versions, summary] = await Promise.all([
-      take(early.versions, "data/versions.json"),
-      take(early.summary, "data/summary.json"),
+    const [versions, index] = await Promise.all([
+      take("versions", "data/versions.json"),
+      take("index", "data/index.json"),
     ]);
     App.meta = versions;
     App.versions = versions.versions;
-    App.services = summary.services;
+    // Each service has its latest totals (p, f, s); `t` is added by loadTimelines.
+    App.services = index.services;
     App.tagIndex = new Map(App.versions.map((v, i) => [v.tag, i]));
     App.latest = App.versions.length - 1;
     const footer = document.getElementById("generated");
     if (footer) footer.dataset.date = versions.generatedAt;
+  };
+
+  let timelines = null;
+  /**
+   * Adds the per-version history (`t`) to every service. It is a larger file
+   * that grows with each release, so pages ask for it only when they show an
+   * older version or compare two.
+   */
+  App.loadTimelines = function () {
+    if (!timelines) {
+      timelines = take("summary", "data/summary.json").then((doc) => {
+        const bySlug = new Map(doc.services.map((svc) => [svc.slug, svc.t]));
+        for (const svc of App.services) svc.t = bySlug.get(svc.slug) || [];
+      });
+      timelines.catch(() => { timelines = null; });
+    }
+    return timelines;
+  };
+
+  /** [passed, failed, skipped] of a service at a version. */
+  App.serviceCounts = function (svc, idx) {
+    return idx === App.latest || !svc.t ? [svc.p, svc.f, svc.s] : App.countsAt(svc.t, idx);
+  };
+
+  /** The same per-version history, computed from the checks of one service. */
+  App.timelineOf = function (units) {
+    const col = { p: 0, f: 1, s: 2 };
+    const deltas = new Map();
+    for (const unit of units) {
+      let prev = "-";
+      for (const [idx, code] of unit.t) {
+        let d = deltas.get(idx);
+        if (!d) deltas.set(idx, (d = [0, 0, 0]));
+        if (prev !== "-") d[col[prev]]--;
+        if (code !== "-") d[col[code]]++;
+        prev = code;
+      }
+    }
+    const running = [0, 0, 0];
+    return Array.from(deltas.keys()).sort((a, b) => a - b).map((idx) => {
+      deltas.get(idx).forEach((n, i) => { running[i] += n; });
+      return [idx, ...running];
+    });
   };
 
   // Service files are addressed by content hash (from summary.json) and kept in
@@ -635,6 +681,66 @@
     container.append(details);
   };
 
+  // ---------------------------------------------------------------- prefetch
+
+  // Resting on a link for this long is taken as an intention to follow it.
+  const PREFETCH_DELAY_MS = 150;
+  // At most this many service files are fetched ahead per page view, so that
+  // sweeping the pointer over a long table cannot use up bandwidth.
+  const PREFETCH_MAX_SERVICES = 8;
+
+  function initPrefetch() {
+    const connection = navigator.connection;
+    if (connection && (connection.saveData || /2g/.test(connection.effectiveType || ""))) return;
+
+    const done = new Set([location.href]);
+    let timer = null;
+    let services = 0;
+
+    function linkOf(event) {
+      const link = event.target instanceof Element ? event.target.closest("a[href]") : null;
+      return link && link.origin === location.origin ? link : null;
+    }
+
+    function prefetch(link) {
+      const page = link.pathname.split("/").pop();
+      if (!["", "index.html", "service.html", "diff.html"].includes(page)) return;
+      if (page === "service.html") {
+        const slug = new URLSearchParams(link.search).get("s");
+        if (!slug || !App.services.some((svc) => svc.slug === slug)) return;
+        if (!done.has("service:" + slug)) {
+          if (services >= PREFETCH_MAX_SERVICES) return;
+          done.add("service:" + slug);
+          services++;
+          // Stored in Cache Storage under its content hash: free if it is already
+          // there, and the service page then opens without waiting for it.
+          App.loadService(slug).catch(() => {});
+        }
+      }
+      // The page itself is a few kilobytes; fetching it puts it in the HTTP cache.
+      if (!done.has(link.href)) {
+        done.add(link.href);
+        fetch(link.href).catch(() => {});
+      }
+    }
+
+    function schedule(event, delay) {
+      const link = linkOf(event);
+      clearTimeout(timer);
+      if (link) timer = setTimeout(() => prefetch(link), delay);
+    }
+    const cancel = () => clearTimeout(timer);
+
+    document.addEventListener("pointerover", (event) => {
+      if (event.pointerType === "mouse") schedule(event, PREFETCH_DELAY_MS);
+    });
+    document.addEventListener("pointerout", cancel);
+    document.addEventListener("focusin", (event) => schedule(event, PREFETCH_DELAY_MS));
+    document.addEventListener("focusout", cancel);
+    // A touch on a link is almost always followed by the navigation itself.
+    document.addEventListener("touchstart", (event) => schedule(event, 0), { passive: true });
+  }
+
   // ---------------------------------------------------------------- start-up
 
   App.start = async function (init) {
@@ -651,6 +757,7 @@
       if (App.versions.length === 0) throw new Error("no versions");
       await init();
       App.render();
+      initPrefetch();
     } catch (error) {
       console.error(error);
       App.showError(error.userKey || "error.load");

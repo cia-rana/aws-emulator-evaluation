@@ -28,8 +28,12 @@
   }
   var early = (window.__early = {
     versions: quiet(fetch("data/versions.json")),
-    summary: quiet(fetch("data/summary.json")),
+    index: quiet(fetch("data/index.json")),
   });
+  // The full history is only needed for comparisons and older versions.
+  if (/\/diff\.html$/.test(location.pathname) || params.get("v")) {
+    early.summary = quiet(fetch("data/summary.json"));
+  }
 
   // The service page also needs that service's file. Its address contains a
   // content hash from summary.json; rather than wait for that, use the copy

@@ -221,6 +221,7 @@
   }
 
   App.start(async () => {
+    await App.loadTimelines();
     to = App.versionParam("to", App.latest);
     from = App.versionParam("from", Math.max(0, to - 1));
     $("from").addEventListener("change", (e) => setState(App.tagIndex.get(e.target.value), to));

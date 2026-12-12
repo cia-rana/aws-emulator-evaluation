@@ -7,6 +7,7 @@
 // outcome changed are stored:
 //
 //	data/versions.json          ingested releases, oldest first, with totals
+//	data/index.json             per-service totals of the latest version
 //	data/summary.json           per-service pass/fail/skipped change points
 //	data/services/<slug>.json   per-service checks with outcome change points
 //	data/details/<slug>.json    failure details and per-operation step counts
@@ -207,6 +208,26 @@ type summaryService struct {
 type summaryDoc struct {
 	Schema   int              `json:"schema"`
 	Services []summaryService `json:"services"`
+}
+
+// indexDoc is all that the overview and a service page need to start: the
+// latest totals and the file hashes. It stays small however many versions
+// there are, unlike summary.json, which is loaded only for older versions
+// and comparisons.
+type indexService struct {
+	Slug string `json:"slug"`
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	H    string `json:"h"`
+	DH   string `json:"dh"`
+	P    int    `json:"p"`
+	F    int    `json:"f"`
+	S    int    `json:"s"`
+}
+
+type indexDoc struct {
+	Schema   int            `json:"schema"`
+	Services []indexService `json:"services"`
 }
 
 type unitOut struct {
@@ -516,6 +537,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	sort.Slice(sids, func(i, j int) bool { return state.Slugs[sids[i]] < state.Slugs[sids[j]] })
 
 	summary := summaryDoc{Schema: dataSchema, Services: []summaryService{}}
+	index := indexDoc{Schema: dataSchema, Services: []indexService{}}
 	wanted := map[string]bool{}
 	for _, sid := range sids {
 		doc := services[sid]
@@ -532,6 +554,11 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		summary.Services = append(summary.Services, summaryService{
 			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, T: timelines[sid],
 		})
+		last := timelines[sid][len(timelines[sid])-1]
+		index.Services = append(index.Services, indexService{
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash,
+			P: last[1], F: last[2], S: last[3],
+		})
 	}
 	for _, dir := range []string{"services", "details"} {
 		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
@@ -542,6 +569,9 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		}
 	}
 	if _, err := writeJSON(filepath.Join(dataDir, "summary.json"), summary); err != nil {
+		return err
+	}
+	if _, err := writeJSON(filepath.Join(dataDir, "index.json"), index); err != nil {
 		return err
 	}
 	if versions == nil {
@@ -1107,6 +1137,12 @@ func run() error {
 	before := len(state.Versions)
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
+	// Data stored by an older version of this command lacks newer files.
+	for _, name := range []string{"versions.json", "index.json"} {
+		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
+			changed = true
+		}
+	}
 	_, statErr := os.Stat(filepath.Join(*dataDir, "versions.json"))
 	if changed || statErr != nil {
 		if err := saveState(state, *dataDir, time.Now()); err != nil {

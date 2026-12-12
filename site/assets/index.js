@@ -8,7 +8,9 @@
   let announceTimer = null;
   const sort = { key: "slug", dir: "asc" };
 
-  function setVersion(next) {
+  async function setVersion(next) {
+    // Totals of the latest version come with the page; older ones need the history.
+    if (next !== App.latest) await App.loadTimelines();
     idx = next;
     App.setParams({ v: idx === App.latest ? null : App.versions[idx].tag });
     App.render();
@@ -17,7 +19,7 @@
   function serviceRows() {
     return App.services
       .map((svc) => {
-        const [p, f, s] = App.countsAt(svc.t, idx);
+        const [p, f, s] = App.serviceCounts(svc, idx);
         return { slug: svc.slug, name: svc.name, p, f, s, total: p + f + s, rate: App.rate(p, f, s) };
       })
       .filter((row) => row.total > 0);
@@ -135,6 +137,7 @@
 
   App.start(async () => {
     idx = App.versionParam("v", App.latest);
+    if (idx !== App.latest) await App.loadTimelines();
     $("version").addEventListener("change", (event) => setVersion(App.tagIndex.get(event.target.value)));
     $("filter").addEventListener("input", () => renderServices(serviceRows(), true));
     $("show").addEventListener("change", () => renderServices(serviceRows(), true));
