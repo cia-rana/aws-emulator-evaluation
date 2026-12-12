@@ -339,6 +339,8 @@
   App.loadService = (slug) => loadHashed("services", "h", slug);
   /** Failure details and per-operation counts; only fetched when someone opens them. */
   App.loadDetails = (slug) => loadHashed("details", "dh", slug);
+  /** Which steps of which checks call each operation; fetched when an operation is opened. */
+  App.loadSteps = (slug) => loadHashed("steps", "sh", slug);
 
   /** Index of the version named by a URL parameter, or the fallback. */
   App.versionParam = function (name, fallback) {

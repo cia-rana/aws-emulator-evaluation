@@ -11,6 +11,7 @@
 //	data/summary.json           per-service pass/fail/skipped change points
 //	data/services/<slug>.json   per-service checks with outcome change points
 //	data/details/<slug>.json    failure details and per-operation step counts
+//	data/steps/<slug>.json      which steps of which checks call each operation
 //	data/search/                names of all current checks, for the site search:
 //	                            a word list (dict.json), the checks containing
 //	                            each word (t-<word>.json, b<n>.json), and the
@@ -105,6 +106,47 @@ func (p *Point) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(raw[1], &p.Code)
 }
 
+// StepRow says which steps of one check call an operation: the check, its
+// number of steps, and the 1-based numbers of the passing and failing ones.
+type StepRow struct {
+	Unit  string
+	Total int
+	Pass  []int
+	Fail  []int
+}
+
+func (r StepRow) MarshalJSON() ([]byte, error) {
+	pass, fail := r.Pass, r.Fail
+	if pass == nil {
+		pass = []int{}
+	}
+	if fail == nil {
+		fail = []int{}
+	}
+	return json.Marshal([]any{r.Unit, r.Total, pass, fail})
+}
+
+func (r *StepRow) UnmarshalJSON(data []byte) error {
+	var raw []json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return err
+	}
+	if len(raw) != 4 {
+		return fmt.Errorf("step row has %d elements, want 4", len(raw))
+	}
+	for i, into := range []any{&r.Unit, &r.Total, &r.Pass, &r.Fail} {
+		if err := json.Unmarshal(raw[i], into); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// stepsDoc lists, per operation, the checks whose steps call it.
+type stepsDoc struct {
+	Ops map[string][]StepRow `json:"ops"`
+}
+
 // OpCount is the number of passing and failing test steps of one operation.
 type OpCount struct {
 	Name string
@@ -180,6 +222,8 @@ type State struct {
 	Units    map[string]*Unit
 	Slugs    map[string]string    // service id -> slug, stable across runs
 	Ops      map[string][]OpCount // service id -> operations of the latest version
+	// Steps: service id -> operation -> checks calling it, in the latest version.
+	Steps map[string]map[string][]StepRow
 }
 
 func newState() *State {
@@ -187,6 +231,7 @@ func newState() *State {
 		Units: map[string]*Unit{},
 		Slugs: map[string]string{},
 		Ops:   map[string][]OpCount{},
+		Steps: map[string]map[string][]StepRow{},
 	}
 }
 
@@ -212,10 +257,11 @@ type summaryService struct {
 	Slug string `json:"slug"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// H and DH are content hashes of the service and detail files. The site
-	// puts them in the URL, so an unchanged file is never downloaded twice.
+	// H, DH and SH are content hashes of the service, detail and step files.
+	// The site puts them in the URL, so an unchanged file is never downloaded twice.
 	H  string   `json:"h"`
 	DH string   `json:"dh"`
+	SH string   `json:"sh"`
 	T  [][4]int `json:"t"`
 }
 
@@ -234,6 +280,7 @@ type indexService struct {
 	Name string `json:"name"`
 	H    string `json:"h"`
 	DH   string `json:"dh"`
+	SH   string `json:"sh"`
 	P    int    `json:"p"`
 	F    int    `json:"f"`
 	S    int    `json:"s"`
@@ -490,6 +537,15 @@ func loadState(dataDir string) (*State, error) {
 		if len(details.Ops) > 0 {
 			state.Ops[svc.ID] = details.Ops
 		}
+		// Data stored before step files existed has none; the next release fills them in.
+		var steps stepsDoc
+		err := readJSON(filepath.Join(dataDir, "steps", svc.Slug+".json"), &steps)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		if len(steps.Ops) > 0 {
+			state.Steps[svc.ID] = steps.Ops
+		}
 		for _, u := range doc.Units {
 			if _, ok := state.Units[u.ID]; ok {
 				continue
@@ -695,16 +751,24 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		if err != nil {
 			return err
 		}
+		steps := state.Steps[sid]
+		if steps == nil {
+			steps = map[string][]StepRow{}
+		}
+		stepHash, err := writeJSON(filepath.Join(dataDir, "steps", name), stepsDoc{Ops: steps})
+		if err != nil {
+			return err
+		}
 		summary.Services = append(summary.Services, summaryService{
-			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, T: timelines[sid],
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, T: timelines[sid],
 		})
 		last := timelines[sid][len(timelines[sid])-1]
 		index.Services = append(index.Services, indexService{
-			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash,
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash,
 			P: last[1], F: last[2], S: last[3],
 		})
 	}
-	for _, dir := range []string{"services", "details"} {
+	for _, dir := range []string{"services", "details", "steps"} {
 		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
 			return err
 		}
@@ -884,6 +948,7 @@ func ingestScores(state *State, tag, publishedAt string, scores *rawScores) {
 	}
 	seen := map[string]bool{}
 	ops := map[string]map[string]*OpCount{}
+	steps := map[string]map[string][]StepRow{}
 
 	for i := range scores.Units {
 		raw := &scores.Units[i]
@@ -932,6 +997,30 @@ func ingestScores(state *State, tag, publishedAt string, scores *rawScores) {
 
 		// Step counts can only be attributed when one service is involved.
 		if kind == "w" && len(services) == 1 {
+			byOp := map[string]*StepRow{}
+			for n, step := range raw.Detail.Steps {
+				name := step.Operation
+				if name == "" {
+					name = "?"
+				}
+				row := byOp[name]
+				if row == nil {
+					row = &StepRow{Unit: raw.UnitID, Total: len(raw.Detail.Steps)}
+					byOp[name] = row
+				}
+				if step.Outcome == "pass" {
+					row.Pass = append(row.Pass, n+1)
+				} else {
+					row.Fail = append(row.Fail, n+1)
+				}
+			}
+			if len(byOp) > 0 && steps[services[0]] == nil {
+				steps[services[0]] = map[string][]StepRow{}
+			}
+			for name, row := range byOp {
+				steps[services[0]][name] = append(steps[services[0]][name], *row)
+			}
+
 			bucket := ops[services[0]]
 			if bucket == nil {
 				bucket = map[string]*OpCount{}
@@ -962,6 +1051,12 @@ func ingestScores(state *State, tag, publishedAt string, scores *rawScores) {
 		}
 	}
 
+	for _, byOp := range steps {
+		for _, rows := range byOp {
+			sort.Slice(rows, func(i, j int) bool { return rows[i].Unit < rows[j].Unit })
+		}
+	}
+	state.Steps = steps
 	state.Ops = map[string][]OpCount{}
 	for sid, bucket := range ops {
 		list := make([]OpCount, 0, len(bucket))
@@ -1327,7 +1422,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json", "search/dict.json"} {
+	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "steps"} {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}
