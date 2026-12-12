@@ -83,7 +83,29 @@
       const [p, f, s] = App.countsAt(summary.t, i);
       return { tag: v.tag, at: v.publishedAt, rate: App.rate(p, f, s), p, f, s };
     });
-    App.trend($("trend"), points, { selected: idx, onSelect: (i) => setState({ idx: i }) });
+    App.trend($("trend"), points, {
+      selected: idx,
+      onScrub: scrub,
+      onSelect: (i) => {
+        scrubTo = null;
+        setState({ idx: i });
+      },
+    });
+  }
+
+  // While the pointer is dragged along the chart, or the arrow keys are
+  // pressed on it, the figures and the list follow at once. Everything
+  // needed is already loaded with the service, so this fetches nothing.
+  let scrubTo = null;
+  function scrub(next) {
+    scrubTo = next;
+    requestAnimationFrame(() => {
+      if (scrubTo === null || scrubTo === idx) return;
+      idx = scrubTo;
+      renderHead();
+      renderFilters();
+      renderUnits(false);
+    });
   }
 
   // Operations and failure details live in a separate file that is fetched on first use.
