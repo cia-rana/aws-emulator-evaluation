@@ -321,7 +321,7 @@ section {
 
 /* The first section follows the page title closely. */
 main > section:first-of-type {
-  margin-top: 1.25rem;
+  margin-top: 1rem;
 }
 
 .section-head {
@@ -972,7 +972,7 @@ td details {
 }
 
 .head-row-page {
-  margin-bottom: 0.5rem;
+  margin-bottom: 1rem;
 }
 
 /* A heading's box is centred on its line, which includes the room below
