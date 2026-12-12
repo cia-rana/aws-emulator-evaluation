@@ -337,25 +337,6 @@ main.wrap {
   min-height: min(70vh, 40rem);
 }
 
-.booting.with-base #comparing[hidden] {
-  display: block;
-  visibility: hidden;
-}
-
-/* Compared with another version, the pass rate shows both, on two columns. */
-.booting.with-base #tiles .tile-hero {
-  grid-column: span 2;
-}
-
-.booting.with-base #change-since {
-  display: none;
-}
-
-@media (max-width: 22rem) {
-  .booting.with-base #tiles .tile-hero {
-    grid-column: auto;
-  }
-}
 
 /* The room for two lists of changes, closed. */
 .booting .skel-lists {
@@ -366,19 +347,21 @@ main.wrap {
   min-height: 1.5rem;
 }
 
-/* The bar and the legend under it. */
+/* The bar and the legend under it; on the overview, the release's details
+   too, which take a line or two of their own on narrow screens. */
 .booting .skel-bar {
   min-height: 3.2rem;
 }
 
-/* The release's details: a line, or two on a narrow screen. */
-.booting .version-meta {
-  min-height: 1.4375rem;
+@media (max-width: 47rem) {
+  .booting .skel-bar-meta {
+    min-height: 4.875rem;
+  }
 }
 
-@media (max-width: 35rem) {
-  .booting .version-meta {
-    min-height: 2.8125rem;
+@media (max-width: 30rem) {
+  .booting .skel-bar-meta {
+    min-height: 6.3rem;
   }
 }
 
@@ -541,6 +524,10 @@ main > section:first-of-type {
   margin: 0.75rem 0;
 }
 
+.tiles[hidden] {
+  display: none;
+}
+
 /* Label at the top, figure at the bottom: tiles in one row keep their
    figures on one line, whatever their sizes. */
 .tile {
@@ -560,11 +547,6 @@ main > section:first-of-type {
    the top: a note that wraps then grows downwards and moves no figure. */
 .tiles-top .tile {
   justify-content: flex-start;
-}
-
-.change-since {
-  margin: -0.25rem 0 0.75rem;
-  font-size: 0.875rem;
 }
 
 /* The note goes under the figure, so that a tile is as tall whatever the
@@ -607,6 +589,15 @@ main > section:first-of-type {
    it stays on one line and does not make the whole row taller. */
 .tile-wide {
   grid-column: span 2;
+}
+
+/* A service page asked to compare with nothing. */
+.booting.no-base #tiles .tile-wide {
+  grid-column: auto;
+}
+
+.booting.no-base #change-tiles {
+  display: none;
 }
 
 .tile-wide .tile-value {
@@ -708,9 +699,22 @@ main > section:first-of-type {
   background: var(--skip);
 }
 
-/* The release's details, under the figures at the right. */
-.version-meta {
+.summary-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  margin-top: 0.5rem;
+}
+
+.summary-foot .legend,
+.summary-foot p {
   margin: 0;
+}
+
+.summary-foot p {
+  margin-left: auto;
   font-size: 0.875rem;
   text-align: right;
 }

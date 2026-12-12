@@ -9,6 +9,9 @@
   let summary = null; // the service's entry in index.json
   let data = null; // the checks of the service (App.loadService)
   let idx = 0;
+  // The version compared with: the one chosen, or else the one before idx.
+  // chosenBase is undefined while nothing is chosen, and null for "none".
+  let chosenBase;
   let base = null;
   let announceTimer = null;
   const opsSort = { key: "failed", dir: "desc" };
@@ -16,7 +19,12 @@
   let op = ""; // operation whose steps are listed
   let opShow = "f"; // which of its steps: f(ailed), p(assed), a(ll)
   // Filter values are remembered separately for the plain and the comparison view.
-  const modeValue = { plain: "all", diff: "changed" };
+  const modeValue = { plain: "all", diff: "all" };
+
+  function resolveBase() {
+    base = chosenBase !== undefined ? chosenBase : idx > 0 ? idx - 1 : null;
+    if (base === idx) base = null;
+  }
 
   function fillSelect(select, options, value) {
     select.textContent = "";
@@ -47,11 +55,7 @@
       }),
       "?s=" + encodeURIComponent(slug));
 
-    const comparing = $("comparing");
-    comparing.hidden = base === null;
-    if (base !== null) {
-      comparing.textContent = App.t("service.comparing", { from: App.versions[base].tag, to: tag });
-    }
+    $("swap").disabled = base === null;
 
     // Compared with another version, the tiles are those of the comparison page.
     $("tiles").replaceChildren(...App.summaryTiles([p, f, s], before));
@@ -70,15 +74,13 @@
     }
   }
 
-  // How the checks changed: since the version compared with, or else since
-  // the version before. The checks are all loaded, so this costs nothing.
+  // How the checks changed since the version compared with. The checks are
+  // all loaded, so this costs nothing.
   function renderChangeTiles() {
-    const from = base !== null ? base : idx - 1;
+    const from = base;
     const tiles = $("change-tiles");
-    const since = $("change-since");
     tiles.textContent = "";
-    since.textContent = "";
-    tiles.hidden = since.hidden = from < 0 || from === idx;
+    tiles.hidden = from === null;
     if (tiles.hidden) return;
     const counts = Object.fromEntries(App.CHANGE_ORDER.map((name) => [name, 0]));
     for (const unit of data.units) {
@@ -86,10 +88,6 @@
       if (change !== "unchanged") counts[change]++;
     }
     tiles.append(...App.changeTiles(counts));
-    // With a version to compare with, the notice above says which, as the
-    // version lists do on the comparison page.
-    since.hidden = base !== null;
-    since.textContent = App.t("service.changesSince", { tag: App.versions[from].tag });
   }
 
   function renderTrend() {
@@ -116,6 +114,7 @@
     requestAnimationFrame(() => {
       if (scrubTo === null || scrubTo === idx) return;
       idx = scrubTo;
+      resolveBase();
       renderHead();
       renderFilters();
       renderUnits(false);
@@ -370,8 +369,10 @@
       if (kind !== "all" && row.unit.k !== kind) return false;
       if (query && !row.unit.id.toLowerCase().includes(query)) return false;
       if (diff) {
+        if (mode === "all") return true;
         if (mode === "changed") return row.change !== "unchanged";
-        return mode === "all" || row.change === mode;
+        if (["p", "f", "s"].includes(mode)) return row.after === mode;
+        return row.change === mode;
       }
       return mode === "all" || row.after === mode;
     });
@@ -434,18 +435,22 @@
 
   function renderFilters() {
     const diff = base !== null;
-    $("mode-label").textContent = App.t(diff ? "units.change" : "units.status");
+    $("mode-label").textContent = App.t(diff ? "units.which" : "units.status");
+    const statuses = ["p", "f", "s"].map((code) => [code, App.t("status." + code)]);
     if (diff) {
-      fillSelect($("mode"), [
-        ["changed", App.t("units.change.changed")],
-        ...App.CHANGE_ORDER.map((name) => [name, App.t("change." + name)]),
-        ["all", App.t("units.change.all")],
-      ], modeValue.diff);
+      // Checks by their status now, or by how they changed.
+      const select = $("mode");
+      select.textContent = "";
+      const group = (key, options) => el("optgroup", { label: App.t(key) },
+        options.map(([value, label]) => el("option", { value, text: label })));
+      select.append(
+        el("option", { value: "all", text: App.t("units.status.all") }),
+        group("units.which.status", statuses),
+        group("units.which.change", [["changed", App.t("units.change.changed")],
+          ...App.CHANGE_ORDER.map((name) => [name, App.t("change." + name)])]));
+      select.value = modeValue.diff;
     } else {
-      fillSelect($("mode"), [
-        ["all", App.t("units.status.all")],
-        ...["p", "f", "s"].map((code) => [code, App.t("status." + code)]),
-      ], modeValue.plain);
+      fillSelect($("mode"), [["all", App.t("units.status.all")], ...statuses], modeValue.plain);
     }
     const kind = $("kind").value || "all";
     fillSelect($("kind"), [
@@ -455,11 +460,11 @@
 
   function setState(changes) {
     if ("idx" in changes) idx = changes.idx;
-    if ("base" in changes) base = changes.base;
-    if (base === idx) base = null;
+    if ("base" in changes) chosenBase = changes.base;
+    resolveBase();
     App.setParams({
       v: idx === App.latest ? null : App.versions[idx].tag,
-      base: base === null ? null : App.versions[base].tag,
+      base: chosenBase === undefined ? null : chosenBase === null ? "none" : App.versions[chosenBase].tag,
     });
     App.render();
   }
@@ -473,8 +478,12 @@
       throw error;
     }
     idx = App.versionParam("v", App.latest);
-    base = App.versionParam("base", null);
-    if (base === idx) base = null;
+    // Unless the address says otherwise, compare with the version before.
+    const asked = App.params.get("base");
+    chosenBase = asked === "none" ? null : App.versionParam("base", undefined);
+    resolveBase();
+    // Asked for a comparison (as from the comparison page): list what changed.
+    if (chosenBase !== undefined) modeValue.diff = "changed";
     data = await App.loadService(slug);
     // The service's own history is computed from its checks, so this page
     // never needs the site-wide history file.
@@ -489,6 +498,9 @@
     $("version").addEventListener("change", (e) => setState({ idx: App.tagIndex.get(e.target.value) }));
     $("base").addEventListener("change", (e) =>
       setState({ base: e.target.value === "" ? null : App.tagIndex.get(e.target.value) }));
+    $("swap").addEventListener("click", () => {
+      if (base !== null) setState({ idx: base, base: idx });
+    });
     $("mode").addEventListener("change", (e) => {
       modeValue[base === null ? "plain" : "diff"] = e.target.value;
       renderUnits(true);
