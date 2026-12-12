@@ -67,6 +67,10 @@
     --muted: var(--text);
     --border: var(--text);
   }
+
+  .tile {
+    border-color: var(--border);
+  }
 }
 
 *,
@@ -460,7 +464,9 @@ main > section:first-of-type {
   gap: 0.25rem;
   padding: 0.75rem 1rem;
   background: var(--surface);
-  border: 1px solid var(--border);
+  /* A tint without an outline: with both, a tile looks raised off the page.
+     The outline comes back where the tint cannot be relied on. */
+  border: 1px solid transparent;
   border-radius: 8px;
 }
 
@@ -946,6 +952,10 @@ td details {
 
 /* Windows high-contrast and similar modes: keep the marks distinguishable by pattern. */
 @media (forced-colors: active) {
+  .tile {
+    border-color: CanvasText;
+  }
+
   /* Backgrounds are dropped in this mode; fall back to the system's arrow. */
   select {
     padding-right: 0.6rem;
