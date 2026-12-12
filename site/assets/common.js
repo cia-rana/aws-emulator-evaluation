@@ -608,6 +608,7 @@
     const H = 200;
     const m = { l: 52, r: 62, t: 14, b: 28 };
     let width = 0;
+    let selected = options ? options.selected : null;
 
     function draw() {
       const W = Math.max(wrap.clientWidth, 280);
@@ -663,11 +664,20 @@
       add(svg, "text", { class: "end-label", x: x(lastIdx) + 8, y: y(values[lastIdx]) + 4 },
         App.pct(points[lastIdx].rate));
 
-      const sel = options && options.selected;
-      if (sel !== undefined && sel !== null && values[sel] !== null) {
-        add(svg, "line", { class: "marker", x1: x(sel), x2: x(sel), y1: m.t, y2: H - m.b });
-        add(svg, "circle", { class: "dot", cx: x(sel), cy: y(values[sel]), r: 5 });
-      }
+      // The selected version; it follows the pointer while dragging.
+      const marker = add(svg, "line", { class: "marker", y1: m.t, y2: H - m.b, visibility: "hidden" });
+      const markerDot = add(svg, "circle", { class: "dot", r: 5, visibility: "hidden" });
+      const select = (i) => {
+        const shown = i !== undefined && i !== null && values[i] !== null && values[i] !== undefined;
+        marker.setAttribute("visibility", shown ? "visible" : "hidden");
+        markerDot.setAttribute("visibility", shown ? "visible" : "hidden");
+        if (!shown) return;
+        marker.setAttribute("x1", x(i));
+        marker.setAttribute("x2", x(i));
+        markerDot.setAttribute("cx", x(i));
+        markerDot.setAttribute("cy", y(values[i]));
+      };
+      select(selected);
       const hoverLine = add(svg, "line", { class: "cross", y1: m.t, y2: H - m.b, visibility: "hidden" });
       const hoverDot = add(svg, "circle", { class: "dot", r: 5, visibility: "hidden" });
 
@@ -709,8 +719,34 @@
         hoverDot.setAttribute("visibility", "hidden");
       });
       if (options && options.onSelect) {
+        // Pressing selects a version; dragging walks through versions, calling
+        // onScrub on the way, and onSelect once the pointer is released.
         svg.classList.add("clickable");
-        svg.addEventListener("click", (event) => options.onSelect(nearest(event)));
+        let dragging = false;
+        const scrub = (event) => {
+          const i = nearest(event);
+          if (i === selected) return;
+          selected = i;
+          select(i);
+          if (options.onScrub) options.onScrub(i);
+        };
+        svg.addEventListener("pointerdown", (event) => {
+          if (event.button !== 0) return;
+          dragging = true;
+          svg.setPointerCapture(event.pointerId);
+          event.preventDefault();
+          scrub(event);
+        });
+        svg.addEventListener("pointermove", (event) => {
+          if (dragging) scrub(event);
+        });
+        const finish = (event) => {
+          if (!dragging) return;
+          dragging = false;
+          if (event.type === "pointerup") options.onSelect(selected);
+        };
+        svg.addEventListener("pointerup", finish);
+        svg.addEventListener("pointercancel", finish);
       }
       wrap.textContent = "";
       wrap.append(svg, tip);

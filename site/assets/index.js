@@ -57,11 +57,41 @@
       ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))));
   }
 
+  // While the pointer is dragged over the chart, the summary and the list
+  // follow it. The chart itself is left alone, and the address is updated
+  // only on release (setVersion).
+  let scrubTo = null;
+  function scrub(next) {
+    scrubTo = next;
+    // Older versions need the history file; it is fetched once, on first use.
+    if (!App.timelinesReady) {
+      App.loadTimelines().then(() => {
+        App.timelinesReady = true;
+        if (scrubTo !== null) scrub(scrubTo);
+      }).catch((error) => console.error(error));
+      return;
+    }
+    requestAnimationFrame(() => {
+      if (scrubTo === null || scrubTo === idx) return;
+      idx = scrubTo;
+      const rows = serviceRows();
+      renderSummary(rows);
+      renderServices(rows, false);
+    });
+  }
+
   function renderTrend() {
     const points = App.versions.map((v) => ({
       tag: v.tag, at: v.publishedAt, rate: App.rate(v.p, v.f, v.s), p: v.p, f: v.f, s: v.s,
     }));
-    App.trend($("trend"), points, { selected: idx, onSelect: setVersion });
+    App.trend($("trend"), points, {
+      selected: idx,
+      onScrub: scrub,
+      onSelect: (next) => {
+        scrubTo = null;
+        setVersion(next);
+      },
+    });
   }
 
   // Shown first, so the overview stays short. The choice is this site's own:

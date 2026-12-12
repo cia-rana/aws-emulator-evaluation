@@ -757,6 +757,7 @@ td details {
 
 .chart svg.clickable {
   cursor: pointer;
+  user-select: none;
 }
 
 .chart .grid {
