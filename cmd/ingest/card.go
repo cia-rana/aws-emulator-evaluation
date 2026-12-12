@@ -164,6 +164,22 @@ func hatch(img *image.RGBA, rect image.Rectangle) {
 	}
 }
 
+// servicesWithChecks counts the services that have checks in the latest
+// version, which is what the overview lists: a service whose checks were
+// all removed keeps its history but is no longer counted.
+func servicesWithChecks(timelines map[string][][4]int) int {
+	n := 0
+	for _, t := range timelines {
+		if len(t) == 0 {
+			continue
+		}
+		if last := t[len(t)-1]; last[1]+last[2]+last[3] > 0 {
+			n++
+		}
+	}
+	return n
+}
+
 // writeCard writes the card of the latest version.
 func writeCard(path string, versions []versionOut, services int) error {
 	if len(versions) == 0 {

@@ -1043,7 +1043,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	if index.HistoryBig == nil {
 		index.HistoryBig = []string{}
 	}
-	if err := writeCard(filepath.Join(dataDir, "card.png"), versions, len(timelines)); err != nil {
+	if err := writeCard(filepath.Join(dataDir, "card.png"), versions, servicesWithChecks(timelines)); err != nil {
 		return err
 	}
 	if _, err := writeJSON(filepath.Join(dataDir, "summary.json"), summary); err != nil {
@@ -1707,7 +1707,7 @@ func run() error {
 	if !changed && statErr == nil && len(state.Versions) > 0 {
 		// Nothing new to ingest, but the card's design may have changed.
 		versions, timelines := derive(state)
-		if err := writeCard(filepath.Join(*dataDir, "card.png"), versions, len(timelines)); err != nil {
+		if err := writeCard(filepath.Join(*dataDir, "card.png"), versions, servicesWithChecks(timelines)); err != nil {
 			return err
 		}
 	}

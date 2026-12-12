@@ -41,3 +41,15 @@ func TestThousands(t *testing.T) {
 		}
 	}
 }
+
+func TestServicesWithChecksSkipsRemovedOnes(t *testing.T) {
+	got := servicesWithChecks(map[string][][4]int{
+		"a": {{0, 3, 1, 0}},
+		"b": {{0, 2, 0, 0}, {4, 0, 0, 0}}, // all its checks were removed
+		"c": {{2, 0, 0, 1}},
+		"d": {},
+	})
+	if got != 2 {
+		t.Fatalf("got %d", got)
+	}
+}
