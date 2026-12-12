@@ -5,6 +5,7 @@
   --surface: #f5f6f8;
   --text: #191919;
   --muted: #595959;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23595959' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --border: #c9cdd3;
   --link: #1757ac;
   --focus: #1757ac;
@@ -23,6 +24,7 @@
   --surface: #242424;
   --text: #efefef;
   --muted: #b0b0b0;
+  --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23b0b0b0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
   --border: #474747;
   --link: #84b9f3;
   --focus: #84b9f3;
@@ -42,6 +44,7 @@
     --surface: #242424;
     --text: #efefef;
     --muted: #b0b0b0;
+    --chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5l5 5 5-5' fill='none' stroke='%23b0b0b0' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
     --border: #474747;
     --link: #84b9f3;
     --focus: #84b9f3;
@@ -254,8 +257,15 @@ button {
   border-radius: 6px;
 }
 
+/* The arrow is drawn here, so that it keeps a distance from the border. */
 select {
   max-width: 100%;
+  padding-right: 2.1rem;
+  appearance: none;
+  background-image: var(--chevron);
+  background-repeat: no-repeat;
+  background-position: right 0.75rem center;
+  background-size: 0.75rem auto;
 }
 
 button {
@@ -892,6 +902,13 @@ td details {
 
 /* Windows high-contrast and similar modes: keep the marks distinguishable by pattern. */
 @media (forced-colors: active) {
+  /* Backgrounds are dropped in this mode; fall back to the system's arrow. */
+  select {
+    padding-right: 0.6rem;
+    appearance: auto;
+    background-image: none;
+  }
+
   .bar,
   .badge-icon {
     forced-color-adjust: none;
