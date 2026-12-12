@@ -528,8 +528,10 @@ section {
 
 /* ---------------------------------------------------------------- tables */
 
+/* Long tables scroll inside their frame, so the column headers stay in view. */
 .table-wrap {
-  overflow-x: auto;
+  max-height: min(70vh, 40rem);
+  overflow: auto;
   border: 1px solid var(--border);
   border-radius: 8px;
 }
@@ -553,9 +555,15 @@ table.data tbody tr:last-child > * {
 }
 
 table.data thead th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
   background: var(--surface);
   white-space: nowrap;
   vertical-align: bottom;
+  /* A collapsed border does not travel with a sticky cell; a shadow does. */
+  border-bottom: 0;
+  box-shadow: inset 0 -1px 0 var(--border);
 }
 
 table.data tbody th {
@@ -843,5 +851,10 @@ td details {
   .controls,
   .more {
     display: none;
+  }
+
+  .table-wrap {
+    max-height: none;
+    overflow: visible;
   }
 }
