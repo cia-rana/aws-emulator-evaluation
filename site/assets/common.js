@@ -119,6 +119,30 @@
     history.replaceState(null, "", location.pathname + (query ? "?" + query : ""));
   };
 
+  // What search engines show for this page. `canonical` is the query string
+  // that identifies the page, without view settings such as language.
+  App.setMeta = function (title, description, canonical) {
+    document.title = title;
+    const set = (selector, make, attr, value) => {
+      let node = document.head.querySelector(selector);
+      if (!node) {
+        node = make();
+        document.head.append(node);
+      }
+      node.setAttribute(attr, value);
+    };
+    set('meta[property="og:title"]', () => el("meta", { property: "og:title" }), "content", title);
+    if (description) {
+      set('meta[name="description"]', () => el("meta", { name: "description" }), "content", description);
+      set('meta[property="og:description"]', () => el("meta", { property: "og:description" }), "content", description);
+    }
+    if (canonical !== undefined) {
+      const url = location.origin + location.pathname + canonical;
+      set('link[rel="canonical"]', () => el("link", { rel: "canonical" }), "href", url);
+      set('meta[property="og:url"]', () => el("meta", { property: "og:url" }), "content", url);
+    }
+  };
+
   App.href = function (page, params) {
     const query = new URLSearchParams();
     for (const [name, value] of Object.entries(params || {})) {

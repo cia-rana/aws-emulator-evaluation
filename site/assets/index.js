@@ -142,7 +142,7 @@
     $("filter").addEventListener("input", () => renderServices(serviceRows(), true));
     $("show").addEventListener("change", () => renderServices(serviceRows(), true));
     App.onRender(() => {
-      document.title = App.t("site.title");
+      App.setMeta(App.t("site.title") + ": " + App.t("site.tagline"));
       const rows = serviceRows();
       renderSummary(rows);
       renderTrend();

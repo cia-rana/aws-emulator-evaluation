@@ -69,7 +69,8 @@ jobs:
           REBUILD: ${{ inputs.rebuild }}
           MAX_VERSIONS: ${{ vars.MAX_VERSIONS }}
         run: |
-          args=(-data-dir site/data -check-size site)
+          site_url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
+          args=(-data-dir site/data -check-size site -sitemap site/sitemap.xml -site-url "$site_url")
           if [ "$REBUILD" = "true" ]; then args+=(-rebuild); fi
           if [[ "$MAX_VERSIONS" =~ ^[0-9]+$ ]]; then args+=(-max-versions "$MAX_VERSIONS"); fi
           go run ./cmd/ingest "${args[@]}"

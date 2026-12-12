@@ -27,7 +27,7 @@
 
   function renderHead() {
     const tag = App.versions[idx].tag;
-    document.title = slug + " · " + App.t("site.title");
+
     $("title").textContent = slug;
     $("subtitle").textContent = "";
     $("subtitle").append(el("code", { text: summary.id }));
@@ -40,6 +40,12 @@
     const [p, f, s] = App.countsAt(summary.t, idx);
     const before = base === null ? null : App.countsAt(summary.t, base);
     const note = (i) => (before ? App.signed([p, f, s][i] - before[i]) : null);
+    App.setMeta(
+      App.t("service.metaTitle", { name: slug }) + " · " + App.t("site.title"),
+      App.t("service.metaDescription", {
+        name: slug, tag, pass: App.num(p), total: App.num(p + f + s), rate: App.pct(App.rate(p, f, s)),
+      }),
+      "?s=" + encodeURIComponent(slug));
 
     const comparing = $("comparing");
     comparing.hidden = base === null;

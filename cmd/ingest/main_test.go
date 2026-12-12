@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"encoding/json"
+	"encoding/xml"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -271,6 +272,43 @@ func TestSearchWordFiles(t *testing.T) {
 	eq(t, bucket.Words["rare7"][0], []string{"common-rare7", "s3"})
 	if dict.Buckets[searchBucket("rare7")] == "" {
 		t.Fatal("the word list must carry the hash of every bucket")
+	}
+}
+
+func TestSitemap(t *testing.T) {
+	state := newState()
+	state.Versions = []Version{{Tag: "v1", PublishedAt: "2026-12-01T00:00:00Z"}}
+	state.Slugs = map[string]string{"com.amazonaws.s3#S3": "s3", "com.amazonaws.dynamodb#D": "dynamodb"}
+	path := filepath.Join(t.TempDir(), "sitemap.xml")
+	if err := writeSitemap(path, "https://example.github.io/site", state); err != nil {
+		t.Fatal(err)
+	}
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc struct {
+		URLs []struct {
+			Loc     string `xml:"loc"`
+			Lastmod string `xml:"lastmod"`
+		} `xml:"url"`
+	}
+	if err := xml.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	var locs []string
+	for _, u := range doc.URLs {
+		locs = append(locs, u.Loc)
+		eq(t, u.Lastmod, "2026-12-01T00:00:00Z")
+	}
+	eq(t, locs, []string{
+		"https://example.github.io/site/",
+		"https://example.github.io/site/diff.html",
+		"https://example.github.io/site/service.html?s=dynamodb",
+		"https://example.github.io/site/service.html?s=s3",
+	})
+	if err := writeSitemap(path, "http://example.com/", state); err == nil {
+		t.Fatal("a site URL without https must be refused")
 	}
 }
 

@@ -25,6 +25,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"encoding/xml"
 	"errors"
 	"flag"
 	"fmt"
@@ -1173,6 +1174,45 @@ func selectNew(releases []release, state *State, now time.Time) []release {
 
 // ---------------------------------------------------------------- limits
 
+// writeSitemap lists the pages worth finding from a search engine: the
+// overview, the comparison, and one page per service.
+func writeSitemap(path, siteURL string, state *State) error {
+	if !strings.HasPrefix(siteURL, "https://") {
+		return fmt.Errorf("site URL must start with https://: %q", siteURL)
+	}
+	siteURL = strings.TrimSuffix(siteURL, "/") + "/"
+	lastmod := ""
+	if len(state.Versions) > 0 {
+		lastmod = state.Versions[len(state.Versions)-1].PublishedAt
+	}
+	slugs := make([]string, 0, len(state.Slugs))
+	for _, slug := range state.Slugs {
+		slugs = append(slugs, slug)
+	}
+	sort.Strings(slugs)
+
+	var out bytes.Buffer
+	out.WriteString(xml.Header + `<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">` + "\n")
+	add := func(loc string) {
+		out.WriteString("  <url><loc>")
+		xml.EscapeText(&out, []byte(siteURL+loc))
+		out.WriteString("</loc>")
+		if lastmod != "" {
+			out.WriteString("<lastmod>")
+			xml.EscapeText(&out, []byte(lastmod))
+			out.WriteString("</lastmod>")
+		}
+		out.WriteString("</url>\n")
+	}
+	add("")
+	add("diff.html")
+	for _, slug := range slugs {
+		add("service.html?s=" + slug)
+	}
+	out.WriteString("</urlset>\n")
+	return os.WriteFile(path, out.Bytes(), 0o644)
+}
+
 func checkLimits(root string) error {
 	var total int64
 	count := 0
@@ -1232,6 +1272,8 @@ func run() error {
 	limit := flag.Int("limit", 0, "ingest at most N new releases in this run (0 = all)")
 	scoresDir := flag.String("scores-dir", "", "read <tag>.json(.gz) files instead of GitHub")
 	checkSize := flag.String("check-size", "", "directory to check against the size limits")
+	sitemap := flag.String("sitemap", "", "write a sitemap to this file (needs -site-url)")
+	siteURL := flag.String("site-url", "", "public URL of the site, for the sitemap")
 	flag.Parse()
 
 	state := newState()
@@ -1293,6 +1335,12 @@ func run() error {
 	_, statErr := os.Stat(filepath.Join(*dataDir, "versions.json"))
 	if changed || statErr != nil {
 		if err := saveState(state, *dataDir, time.Now()); err != nil {
+			return err
+		}
+	}
+
+	if *sitemap != "" {
+		if err := writeSitemap(*sitemap, *siteURL, state); err != nil {
 			return err
 		}
 	}

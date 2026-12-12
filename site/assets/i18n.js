@@ -2,6 +2,9 @@
 window.I18N = {
   en: {
     "site.title": "AWS Emulator Evaluation",
+    "site.tagline": "support status of every AWS service",
+    "service.metaTitle": "{name} support status",
+    "service.metaDescription": "{name} in AWS Emulator {tag}: {pass} of {total} checks pass ({rate}). Every check, failure details, and changes between releases.",
     "nav.overview": "Overview",
     "nav.compare": "Compare versions",
     "nav.main": "Main",
@@ -166,6 +169,9 @@ window.I18N = {
   },
   ja: {
     "site.title": "AWS Emulator 対応状況",
+    "site.tagline": "全 AWS サービスの対応状況",
+    "service.metaTitle": "{name} の対応状況",
+    "service.metaDescription": "AWS Emulator {tag} における {name}: {total} 件中 {pass} 件のチェックが成功（{rate}）。全チェック、失敗の詳細、リリース間の変化。",
     "nav.overview": "概要",
     "nav.compare": "バージョン比較",
     "nav.main": "メイン",
