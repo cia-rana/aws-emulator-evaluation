@@ -265,11 +265,18 @@
     return sign + Math.abs(delta).toFixed(1) + " " + App.t("points");
   };
 
+  // Times are shown in UTC, or in Japan time when the page is in Japanese,
+  // and always say which, so a reader never has to guess the zone.
   App.date = function (iso) {
     if (!iso) return "";
-    return new Intl.DateTimeFormat(App.lang, { dateStyle: "medium", timeStyle: "short" }).format(
-      new Date(iso)
-    );
+    const japanese = App.lang === "ja";
+    const text = new Intl.DateTimeFormat(App.lang, {
+      dateStyle: "medium",
+      timeStyle: "short",
+      hourCycle: "h23",
+      timeZone: japanese ? "Asia/Tokyo" : "UTC",
+    }).format(new Date(iso));
+    return text + (japanese ? " JST" : " UTC");
   };
 
   App.versionLabel = function (idx) {
@@ -521,12 +528,13 @@
         hoverDot.setAttribute("cy", y(values[i]));
         hoverDot.setAttribute("visibility", "visible");
         tip.textContent = "";
-        tip.append(
+        tip.append(...[
           el("strong", { text: pt.tag }),
+          pt.at ? el("span", { class: "muted", text: App.date(pt.at) }) : null,
           el("span", { text: App.pct(pt.rate) }),
           el("span", { class: "muted",
-            text: App.t("bar.label", { p: App.num(pt.p), f: App.num(pt.f), s: App.num(pt.s) }) })
-        );
+            text: App.t("bar.label", { p: App.num(pt.p), f: App.num(pt.f), s: App.num(pt.s) }) }),
+        ].filter(Boolean));
         tip.hidden = false;
         const half = tip.offsetWidth / 2;
         tip.style.left = Math.min(W - half - 4, Math.max(half + 4, x(i))) + "px";
@@ -556,6 +564,7 @@
         el("caption", { class: "sr-only", text: App.t("trend.h2") }),
         el("thead", {}, el("tr", {},
           el("th", { scope: "col", text: App.t("version.label") }),
+          el("th", { scope: "col", text: App.t("col.released") }),
           ...["col.rate", "col.passed", "col.failed", "col.skipped"].map((k) =>
             el("th", { scope: "col", class: "num", text: App.t(k) })))));
       const body = el("tbody");
@@ -563,6 +572,7 @@
         const pt = points[i];
         body.append(el("tr", {},
           el("th", { scope: "row", text: pt.tag }),
+          el("td", { class: "nowrap", text: App.date(pt.at) }),
           ...[App.pct(pt.rate), App.num(pt.p), App.num(pt.f), App.num(pt.s)].map((text) =>
             el("td", { class: "num", text: text }))));
       }

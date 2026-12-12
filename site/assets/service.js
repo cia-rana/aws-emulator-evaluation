@@ -74,7 +74,7 @@
   function renderTrend() {
     const points = App.versions.map((v, i) => {
       const [p, f, s] = App.countsAt(summary.t, i);
-      return { tag: v.tag, rate: App.rate(p, f, s), p, f, s };
+      return { tag: v.tag, at: v.publishedAt, rate: App.rate(p, f, s), p, f, s };
     });
     App.trend($("trend"), points, { selected: idx, onSelect: (i) => setState({ idx: i }) });
   }

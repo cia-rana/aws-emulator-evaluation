@@ -78,7 +78,7 @@
 
   function renderTrend() {
     const points = App.versions.map((v) => ({
-      tag: v.tag, rate: App.rate(v.p, v.f, v.s), p: v.p, f: v.f, s: v.s,
+      tag: v.tag, at: v.publishedAt, rate: App.rate(v.p, v.f, v.s), p: v.p, f: v.f, s: v.s,
     }));
     App.trend($("trend"), points, { selected: idx, onSelect: setVersion });
   }
