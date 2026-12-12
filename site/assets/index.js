@@ -29,7 +29,8 @@
     const v = App.versions[idx];
     App.fillVersions($("version"), idx);
 
-    const meta = el("p", { id: "version-meta", class: "muted" });
+    const meta = $("version-meta");
+    meta.textContent = "";
     meta.append(App.t("version.published", { date: App.date(v.publishedAt) }));
     if (v.commit) {
       meta.append(" · ", App.t("version.commit"), " ",
@@ -52,10 +53,8 @@
     overall.textContent = "";
     const bar = App.bar(v.p, v.f, v.s);
     bar.classList.add("bar-large");
-    // Below the bar: the legend on the left, the release's details on the right.
-    overall.append(bar, el("div", { class: "summary-foot" },
-      el("ul", { class: "legend" }, ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))),
-      meta));
+    overall.append(bar,
+      el("ul", { class: "legend" }, ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))));
   }
 
   // While the pointer is dragged over the chart, the summary and the list
