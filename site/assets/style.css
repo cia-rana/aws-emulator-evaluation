@@ -524,6 +524,26 @@ main > section:first-of-type {
   background: var(--skip);
 }
 
+.summary-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1.5rem;
+  margin-top: 0.5rem;
+}
+
+.summary-foot .legend,
+.summary-foot p {
+  margin: 0;
+}
+
+.summary-foot p {
+  margin-left: auto;
+  font-size: 0.875rem;
+  text-align: right;
+}
+
 .legend {
   display: flex;
   flex-wrap: wrap;
