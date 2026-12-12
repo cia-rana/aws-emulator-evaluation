@@ -194,6 +194,32 @@
     return out;
   }
 
+  // The service worker (sw.js) keeps scripts and styles by content hash.
+  function registerWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    // Not while developing: edits to the sources should show at once.
+    // (localStorage sw=1 turns it on to test it.)
+    const local = /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+    let forced = false;
+    try {
+      forced = localStorage.getItem("sw") === "1";
+    } catch (e) {
+      forced = false;
+    }
+    if (local && !forced) return;
+    // On the first visit this page loaded its files before the worker
+    // existed. Once the worker has taken over, ask for them again: they come
+    // from the browser's own cache, and the worker keeps them for next time.
+    if (!navigator.serviceWorker.controller) {
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        for (const node of document.querySelectorAll("script[src*='?h='], link[rel='stylesheet'][href*='?h=']")) {
+          fetch(node.src || node.href).catch(() => {});
+        }
+      }, { once: true });
+    }
+    navigator.serviceWorker.register("sw.js").catch(() => {});
+  }
+
   App.loadCore = async function () {
     const [versions, index] = await Promise.all([
       take("versions", "data/versions.json"),
@@ -1106,6 +1132,7 @@
       initPrefetch();
       if (App.initSearchBox) App.initSearchBox();
       countVisit();
+      registerWorker();
     } catch (error) {
       console.error(error);
       App.showError(error.userKey || "error.load");

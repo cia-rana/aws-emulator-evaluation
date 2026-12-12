@@ -7,6 +7,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"flag"
 	"fmt"
@@ -14,6 +16,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/tdewolff/minify/v2"
@@ -39,10 +42,35 @@ func newMinifier() *minify.M {
 	return m
 }
 
+// assetRef matches a script or style sheet that a page loads from assets/.
+var assetRef = regexp.MustCompile(`(src|href)="(assets/[A-Za-z0-9._-]+\.(?:js|css))"`)
+
 // build minifies src into out and returns the bytes of the minified kinds
-// before and after.
+// before and after. In the pages, every reference to a script or style sheet
+// gets the hash of that file's content as ?h=, which makes the URL one whose
+// content never changes: the service worker (site/sw.js) keeps those for good.
 func build(src, out string) (before, after int64, err error) {
 	m := newMinifier()
+	hashes := map[string]string{} // "assets/x.js" -> hash of the minified file
+	var pages []string
+	minifyTo := func(path, target, mediaType string, edit func([]byte) ([]byte, error)) ([]byte, error) {
+		source, err := os.ReadFile(path)
+		if err != nil {
+			return nil, err
+		}
+		before += int64(len(source))
+		if edit != nil {
+			if source, err = edit(source); err != nil {
+				return nil, fmt.Errorf("%s: %w", path, err)
+			}
+		}
+		small, err := m.Bytes(mediaType, source)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", path, err)
+		}
+		after += int64(len(small))
+		return small, os.WriteFile(target, small, 0o644)
+	}
 	err = filepath.WalkDir(src, func(path string, entry fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -59,22 +87,44 @@ func build(src, out string) (before, after int64, err error) {
 			return fmt.Errorf("%s: not a regular file", path)
 		}
 		mediaType, ok := mediaTypes[strings.ToLower(filepath.Ext(path))]
-		if !ok {
+		switch {
+		case !ok:
 			return link(path, target)
+		case mediaType == "text/html":
+			pages = append(pages, rel) // after the files they refer to
+			return nil
 		}
-		source, err := os.ReadFile(path)
+		small, err := minifyTo(path, target, mediaType, nil)
 		if err != nil {
 			return err
 		}
-		small, err := m.Bytes(mediaType, source)
-		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
-		}
-		before += int64(len(source))
-		after += int64(len(small))
-		return os.WriteFile(target, small, 0o644)
+		sum := sha256.Sum256(small)
+		hashes[filepath.ToSlash(rel)] = hex.EncodeToString(sum[:])[:16]
+		return nil
 	})
-	return before, after, err
+	if err != nil {
+		return before, after, err
+	}
+	for _, rel := range pages {
+		addHashes := func(source []byte) ([]byte, error) {
+			var missing error
+			edited := assetRef.ReplaceAllFunc(source, func(match []byte) []byte {
+				parts := assetRef.FindSubmatch(match)
+				// Pages in a directory would need the path resolved; there are none.
+				hash, ok := hashes[string(parts[2])]
+				if !ok || strings.Contains(filepath.ToSlash(rel), "/") {
+					missing = fmt.Errorf("cannot resolve %s", parts[2])
+					return match
+				}
+				return []byte(fmt.Sprintf(`%s="%s?h=%s"`, parts[1], parts[2], hash))
+			})
+			return edited, missing
+		}
+		if _, err := minifyTo(filepath.Join(src, rel), filepath.Join(out, rel), "text/html", addHashes); err != nil {
+			return before, after, err
+		}
+	}
+	return before, after, nil
 }
 
 // link makes target the same file as path, without copying where the file

@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"os"
 	"path/filepath"
 	"strings"
@@ -29,7 +31,7 @@ func read(t *testing.T, path string) string {
 func TestMinifiesTextAndKeepsTheRest(t *testing.T) {
 	root := t.TempDir()
 	src, out := filepath.Join(root, "site"), filepath.Join(root, "dist")
-	page := "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <!-- a comment -->\n    <title>T</title>\n  </head>\n  <body>\n    <p class=\"a b\">Hello,   world</p>\n  </body>\n</html>\n"
+	page := "<!doctype html>\n<html lang=\"en\">\n  <head>\n    <!-- a comment -->\n    <title>T</title>\n    <link rel=\"stylesheet\" href=\"assets/style.css\">\n    <script defer src=\"assets/app.js\"></script>\n  </head>\n  <body>\n    <p class=\"a b\">Hello,   world</p>\n  </body>\n</html>\n"
 	script := "(function () {\n  \"use strict\";\n  // comment\n  const longName = 1 + 2;\n  window.result = longName;\n})();\n"
 	data := "{ \"keep\":   \"as is\" }\n"
 	write(t, filepath.Join(src, "index.html"), page)
@@ -41,12 +43,20 @@ func TestMinifiesTextAndKeepsTheRest(t *testing.T) {
 		t.Fatal(err)
 	}
 	html := read(t, filepath.Join(out, "index.html"))
-	if strings.Contains(html, "a comment") || len(html) >= len(page) {
+	if strings.Contains(html, "a comment") || strings.Contains(html, "\n  ") {
 		t.Errorf("HTML not minified: %q", html)
 	}
 	for _, want := range []string{"<html lang=\"en\">", "</body>", "</html>", "class=\"a b\"", "Hello, world"} {
 		if !strings.Contains(html, want) {
 			t.Errorf("HTML lost %q: %q", want, html)
+		}
+	}
+	// Scripts and styles are referred to by the hash of what was written.
+	for _, name := range []string{"assets/app.js", "assets/style.css"} {
+		sum := sha256.Sum256([]byte(read(t, filepath.Join(out, filepath.FromSlash(name)))))
+		want := name + "?h=" + hex.EncodeToString(sum[:])[:16] + "\""
+		if !strings.Contains(html, want) {
+			t.Errorf("HTML lacks %q: %q", want, html)
 		}
 	}
 	js := read(t, filepath.Join(out, "assets", "app.js"))
@@ -61,6 +71,15 @@ func TestMinifiesTextAndKeepsTheRest(t *testing.T) {
 	}
 	if got := read(t, filepath.Join(src, "assets", "app.js")); got != script {
 		t.Errorf("source changed: %q", got)
+	}
+}
+
+func TestUnknownAssetIsAnError(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "site")
+	write(t, filepath.Join(src, "index.html"), "<script src=\"assets/missing.js\"></script>")
+	if err := run(src, filepath.Join(root, "dist")); err == nil || !strings.Contains(err.Error(), "assets/missing.js") {
+		t.Errorf("want an error naming the file, got %v", err)
 	}
 }
 
