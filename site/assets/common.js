@@ -901,6 +901,29 @@
     });
   }
 
+  // Visits are counted with GoatCounter: one image request per page view,
+  // carrying the page, its title, the referring site and the screen size.
+  // No cookie is set and no script of theirs is loaded. What a reader typed
+  // (search words, filters) is never sent, and a reader who asks not to be
+  // tracked is not counted.
+  const COUNTER = "https://ciarana.goatcounter.com/count";
+
+  function countVisit() {
+    const local = /^(localhost|127\.|\[::1\])|\.(localhost|test)$/.test(location.hostname);
+    if (local || navigator.webdriver || navigator.globalPrivacyControl || navigator.doNotTrack === "1" ||
+        document.visibilityState === "prerender") return;
+    // A service page is identified by its service; other settings are left out.
+    const service = /\/service\.html$/.test(location.pathname) ? App.params.get("s") : null;
+    const query = new URLSearchParams({
+      p: location.pathname + (service ? "?s=" + service : ""),
+      t: document.title,
+      r: document.referrer,
+      s: [screen.width, screen.height, window.devicePixelRatio || 1].join(","),
+      rnd: Math.random().toString(36).slice(2, 8),
+    });
+    new Image().src = COUNTER + "?" + query.toString();
+  }
+
   App.start = async function (init) {
     initPreferences();
     App.onRender(() => {
@@ -918,6 +941,7 @@
       App.render();
       initPrefetch();
       if (App.initSearchBox) App.initSearchBox();
+      countVisit();
     } catch (error) {
       console.error(error);
       App.showError(error.userKey || "error.load");
