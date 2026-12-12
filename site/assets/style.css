@@ -515,6 +515,14 @@ main > section:first-of-type {
   background: var(--surface);
 }
 
+/* The X button at the top is added by script; its room is kept until then,
+   so that the settings do not wrap to a new line when it arrives. */
+.booting .prefs:not(:has(> .share-button))::after {
+  content: "";
+  width: 2.25rem;
+  height: 2.25rem;
+}
+
 /* ---------------------------------------------------------------- tiles */
 
 .tiles {
