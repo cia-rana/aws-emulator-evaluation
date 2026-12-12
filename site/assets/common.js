@@ -420,6 +420,45 @@
     return Promise.all(jobs);
   };
 
+  // How many checks changed between two versions, counted in advance: a file
+  // per version holds the counts against each version before it. The kinds
+  // are in the order of pairsDoc in cmd/ingest/pairs.go.
+  const PAIR_KINDS = ["fixed", "regressed", "added", "removed", "other"];
+  const pairJobs = new Map(); // tag -> promise of one column per kind
+
+  /**
+   * {fixed, regressed, added, removed, other} from one version to another
+   * (indexes), or null when these two were not counted in advance.
+   */
+  App.loadPair = async function (from, to) {
+    if (from === to) return null;
+    const tag = App.versions[Math.max(from, to)].tag;
+    if (!pairJobs.has(tag)) {
+      const job = getJSON("data/pairs/" + encodeURIComponent(tag) + ".json").then((doc) =>
+        doc.d.map((column) => {
+          let count = 0;
+          return column.map((step) => (count += step));
+        }));
+      job.catch(() => pairJobs.delete(tag));
+      pairJobs.set(tag, job);
+    }
+    let columns;
+    try {
+      columns = await pairJobs.get(tag);
+    } catch (error) {
+      console.warn(error); // the page then counts the checks themselves
+      return null;
+    }
+    const back = Math.abs(to - from) - 1;
+    if (columns.length !== PAIR_KINDS.length || !(back < columns[0].length)) return null;
+    const counts = {};
+    PAIR_KINDS.forEach((kind, i) => { counts[kind] = columns[i][back]; });
+    if (from < to) return counts;
+    // Backwards, what was fixed is broken again and what was added is gone.
+    return { fixed: counts.regressed, regressed: counts.fixed,
+      added: counts.removed, removed: counts.added, other: counts.other };
+  };
+
   App.hasHistory = (idx) => historyReady.has(Math.floor(idx / App.historyChunk));
 
   /** [passed, failed, skipped] of a service at a version. */

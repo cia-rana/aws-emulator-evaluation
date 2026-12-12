@@ -10,7 +10,8 @@
   let from = 0;
   let to = 0;
   const sort = { key: "rate", dir: "asc" };
-  // Check-level results per "from:to" pair: {status: "loading"|"done", changes: Map}
+  let counts = null; // checks changed, per kind, when counted in advance (App.loadPair)
+  // Check-level results per "from:to" pair: {status: "loading"|"done"|"error", changes: Map}
   const loaded = new Map();
 
   const key = () => from + ":" + to;
@@ -105,7 +106,7 @@
           }
         }
         entry.done++;
-        if (key() === id) renderChanges(services);
+        if (key() === id) updateChanges(services);
       }
     }
     try {
@@ -113,11 +114,10 @@
       entry.status = "done";
     } catch (error) {
       console.error(error);
-      loaded.delete(id);
       entry.status = "error";
     }
     if (key() === id) {
-      renderChanges(services);
+      updateChanges(services);
       if (entry.status === "done") {
         App.announce(App.t("diff.changes") + ": " +
           App.t("diff.listCount", { n: App.num(entry.changes.size) }));
@@ -150,58 +150,87 @@
 
   const openGroups = new Set(); // names of the lists of changes that are open
 
+  let drawn = null; // the lists on the page: kind -> {details, body}
+
+  /** What stands in for the check-level list until it is there. */
+  function pendingChanges(services) {
+    const entry = loaded.get(key());
+    const button = () => el("button", { type: "button", onclick: () => loadChanges(services),
+      text: App.t("diff.load", { n: App.num(services.length) }) });
+    if (!entry) return [el("p", { class: "muted", text: App.t("diff.loadNote") }), button()];
+    if (entry.status === "error") {
+      return [el("p", { class: "notice", role: "alert", text: App.t("error.load") }), button()];
+    }
+    return [el("p", { class: "muted",
+      text: App.t("diff.loading", { done: App.num(entry.done), n: App.num(services.length) }) })];
+  }
+
+  function fillList(name, services) {
+    const { details, body } = drawn.get(name);
+    if (!details.open) return;
+    if (!loaded.has(key()) && services.length <= AUTO_LOAD_MAX) loadChanges(services);
+    const entry = loaded.get(key());
+    if (!entry || entry.status !== "done") {
+      body.replaceChildren(...pendingChanges(services));
+      return;
+    }
+    if (body.dataset.filled) return;
+    body.dataset.filled = "1";
+    const items = [...entry.changes.values()].filter((item) => item.change === name);
+    items.sort((x, y) => x.id.localeCompare(y.id));
+    body.replaceChildren(...changeList(items, App.versions[to].tag, App.versions[from].tag));
+  }
+
+  /** Follows the loading of the checks. The lists stay in place, so that the
+      keyboard focus on one of them is not lost. */
+  function updateChanges(services) {
+    if (!drawn) {
+      renderChanges(services);
+      return;
+    }
+    for (const name of drawn.keys()) fillList(name, services);
+  }
+
   function renderChanges(services) {
     const target = $("changes");
     target.textContent = "";
-    if (services.length === 0) {
-      target.append(el("p", { class: "muted", text: App.t("diff.none") }));
-      return;
-    }
+    drawn = null;
     const entry = loaded.get(key());
-    if (!entry) {
-      target.append(
-        el("p", { class: "muted", text: App.t("diff.loadNote") }),
-        el("button", { type: "button", onclick: () => loadChanges(services),
-          text: App.t("diff.load", { n: App.num(services.length) }) }));
-      return;
+    let totals = counts;
+    if (!totals && entry && entry.status === "done") {
+      totals = Object.fromEntries(App.CHANGE_ORDER.map((name) => [name, 0]));
+      for (const item of entry.changes.values()) totals[item.change]++;
     }
-    if (entry.status === "error") {
-      target.append(el("p", { class: "notice", role: "alert", text: App.t("error.load") }));
-      return;
-    }
-    if (entry.status === "loading") {
-      target.append(el("p", { class: "muted",
-        text: App.t("diff.loading", { done: App.num(entry.done), n: App.num(services.length) }) }));
-      return;
-    }
-
-    const groups = new Map(App.CHANGE_ORDER.map((name) => [name, []]));
-    for (const item of entry.changes.values()) groups.get(item.change).push(item);
-    if (entry.changes.size === 0) {
+    if (services.length === 0 || (totals && App.CHANGE_ORDER.every((name) => totals[name] === 0))) {
       target.append(el("p", { class: "muted", text: App.t("diff.none") }));
       return;
     }
-    const fromTag = App.versions[from].tag;
-    const toTag = App.versions[to].tag;
+    if (!totals) {
+      target.append(...pendingChanges(services));
+      return;
+    }
     target.append(el("dl", { class: "tiles tiles-top" }, App.CHANGE_ORDER.map((name) =>
-      App.tile(App.t("change." + name), App.num(groups.get(name).length),
+      App.tile(App.t("change." + name), App.num(totals[name]),
         ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null))));
+    drawn = new Map();
     for (const name of App.CHANGE_ORDER) {
-      const items = groups.get(name);
-      if (items.length === 0) continue;
-      items.sort((x, y) => x.id.localeCompare(y.id));
-      // Closed at first; a list that the reader opened stays open when the page is redrawn.
+      if (totals[name] === 0) continue;
+      // Closed at first, and the checks are only loaded once a list is opened.
+      // A list that the reader opened stays open when the page is redrawn.
+      const body = el("div", {});
       const details = el("details", {},
         el("summary", {}, el("strong", { text: App.t("change." + name) }), " — ",
-          App.t("diff.listCount", { n: App.num(items.length) })));
+          App.t("diff.listCount", { n: App.num(totals[name]) })), body);
       details.open = openGroups.has(name);
       details.addEventListener("toggle", () => {
         if (details.open) openGroups.add(name);
         else openGroups.delete(name);
+        if (drawn && drawn.get(name)?.details === details) fillList(name, services);
       });
-      details.append(...changeList(items, toTag, fromTag));
+      drawn.set(name, { details, body });
       target.append(details);
     }
+    for (const name of [...drawn.keys()]) fillList(name, services);
   }
 
   function render() {
@@ -215,15 +244,17 @@
     renderTiles();
     const services = changedServices();
     renderServices(services);
-    if (!loaded.has(key()) && services.length > 0 && services.length <= AUTO_LOAD_MAX) {
+    // Without counts made in advance, the checks themselves give them.
+    if (!counts && !loaded.has(key()) && services.length > 0 && services.length <= AUTO_LOAD_MAX) {
       loadChanges(services);
     }
     renderChanges(services);
   }
 
   async function setState(nextFrom, nextTo) {
+    let nextCounts;
     try {
-      await App.loadHistory(nextFrom, nextTo);
+      [nextCounts] = await Promise.all([App.loadPair(nextFrom, nextTo), App.loadHistory(nextFrom, nextTo)]);
     } catch (error) {
       console.error(error);
       App.showError("error.load");
@@ -231,6 +262,7 @@
     }
     from = nextFrom;
     to = nextTo;
+    counts = nextCounts;
     App.setParams({ from: App.versions[from].tag, to: App.versions[to].tag });
     App.render();
   }
@@ -238,7 +270,7 @@
   App.start(async () => {
     to = App.versionParam("to", App.latest);
     from = App.versionParam("from", Math.max(0, to - 1));
-    await App.loadHistory(from, to);
+    [counts] = await Promise.all([App.loadPair(from, to), App.loadHistory(from, to)]);
     $("from").addEventListener("change", (e) => setState(App.tagIndex.get(e.target.value), to));
     $("to").addEventListener("change", (e) => setState(from, App.tagIndex.get(e.target.value)));
     $("swap").addEventListener("click", () => setState(to, from));

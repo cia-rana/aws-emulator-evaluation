@@ -337,8 +337,9 @@ main.wrap {
   min-height: min(70vh, 40rem);
 }
 
-.booting .skel-block {
-  min-height: 6rem;
+/* The room for two lists of changes, closed. */
+.booting .skel-lists {
+  min-height: 4.25rem;
 }
 
 .booting .skel-line {
