@@ -312,8 +312,8 @@ section {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem 1rem;
+  justify-content: flex-start;
+  gap: 0.5rem 1.5rem;
   margin-bottom: 0.75rem;
 }
 
@@ -897,4 +897,20 @@ td details {
     max-height: none;
     overflow: visible;
   }
+}
+
+/* Explanations that are not needed to read the page: closed until asked for. */
+.help {
+  margin: 0.25rem 0 0.75rem;
+  font-size: 0.9rem;
+}
+
+.help > summary {
+  color: var(--muted);
+  padding-left: 0;
+}
+
+.help > p {
+  margin: 0.35rem 0 0;
+  max-width: 70ch;
 }

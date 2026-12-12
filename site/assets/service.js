@@ -144,8 +144,9 @@
     details.open = opsOpen;
     details.addEventListener("toggle", () => { opsOpen = details.open; });
     target.append(
-      el("p", { class: "muted", text: App.t("ops.steps") + " " +
-        App.t("ops.note", { tag: App.versions[App.latest].tag }) }),
+      el("details", { class: "help" },
+        el("summary", { text: App.t("help.numbers") }),
+        el("p", { text: App.t("ops.steps") + " " + App.t("ops.note", { tag: App.versions[App.latest].tag }) })),
       details);
     fill();
   }

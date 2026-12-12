@@ -50,6 +50,10 @@ window.I18N = {
     "kind.b": "Behavioral",
 
     "index.h1": "AWS Emulator support status",
+    "help.page": "About this page",
+    "help.chart": "How to use this chart",
+    "help.search": "How to search",
+    "help.numbers": "About these numbers",
     "index.lede": "How much of each AWS service the emulator supports, measured by the evaluation scores attached to every release. Pick a service for its details.",
     "version.label": "Version",
     "version.latest": "latest",
@@ -243,6 +247,10 @@ window.I18N = {
     "kind.b": "振る舞い",
 
     "index.h1": "AWS Emulator の対応状況",
+    "help.page": "このページについて",
+    "help.chart": "グラフの操作方法",
+    "help.search": "検索のしかた",
+    "help.numbers": "この数値について",
     "index.lede": "各リリースに添付された評価スコアをもとに、エミュレータが AWS の各サービスをどこまでサポートしているかを示します。詳細はサービスを選んでください。",
     "version.label": "バージョン",
     "version.latest": "最新",
