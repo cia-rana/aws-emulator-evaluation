@@ -4,7 +4,6 @@
   const { el } = App;
   const $ = (id) => document.getElementById(id);
   const PAGE = 100;
-  const STATUS_ORDER = { f: 0, s: 1, p: 2, "-": 3 };
 
   let slug = "";
   let summary = null; // entry of summary.json
@@ -222,11 +221,11 @@
       }
       return mode === "all" || row.after === mode;
     });
-    rows.sort((a, b) => {
-      const x = diff ? App.CHANGE_ORDER.concat("unchanged").indexOf(a.change) : STATUS_ORDER[a.after];
-      const y = diff ? App.CHANGE_ORDER.concat("unchanged").indexOf(b.change) : STATUS_ORDER[b.after];
-      return x - y || a.unit.id.localeCompare(b.unit.id);
-    });
+    // By name; when comparing two versions, grouped by kind of change first.
+    const changeOrder = App.CHANGE_ORDER.concat("unchanged");
+    rows.sort((a, b) =>
+      (diff ? changeOrder.indexOf(a.change) - changeOrder.indexOf(b.change) : 0) ||
+      a.unit.id.localeCompare(b.unit.id));
 
     const countText = App.t("units.count", { n: App.num(rows.length), total: App.num(all.length) });
     $("units-count").textContent = countText;
