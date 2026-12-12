@@ -68,7 +68,7 @@
           cell: (r) => el("span", {}, r.slug, el("span", { class: "svc-name", text: r.name })) },
         { key: "rate", label: App.t("col.delta.rate"), num: true, value: (r) => r.rate,
           cell: (r) => el("span", {}, App.pctShort(r.rateA) + " → " + App.pctShort(r.rateB), el("br"),
-            el("span", { class: "muted", text: App.pointsDelta(r.rateA, r.rateB) })) },
+            el("span", { class: "muted", text: App.pointsDelta(r.rateA, r.rateB, 1) })) },
         { key: "p", label: App.t("col.delta.passed"), num: true, value: (r) => r.p,
           cell: (r) => App.signed(r.p) },
         { key: "f", label: App.t("col.delta.failed"), num: true, value: (r) => r.f,

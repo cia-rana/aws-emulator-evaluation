@@ -854,9 +854,9 @@
         App.t("trend.aria", {
           n: n,
           first: valid[0].tag,
-          firstRate: App.pct(valid[0].rate),
+          firstRate: App.pctShort(valid[0].rate),
           last: valid[valid.length - 1].tag,
-          lastRate: App.pct(valid[valid.length - 1].rate),
+          lastRate: App.pctShort(valid[valid.length - 1].rate),
         })
       );
 
@@ -890,7 +890,7 @@
         const shown = i !== undefined && i !== null && values[i] !== null && values[i] !== undefined;
         if (shown && options && options.onSelect) {
           svg.setAttribute("aria-valuenow", i);
-          svg.setAttribute("aria-valuetext", points[i].tag + ", " + App.pct(points[i].rate));
+          svg.setAttribute("aria-valuetext", points[i].tag + ", " + App.pctShort(points[i].rate));
         }
         marker.setAttribute("visibility", shown ? "visible" : "hidden");
         markerDot.setAttribute("visibility", shown ? "visible" : "hidden");
@@ -904,7 +904,7 @@
         // and kept inside the plot at either end.
         const px = x(i);
         const py = y(values[i]);
-        markerLabel.textContent = App.pct(points[i].rate);
+        markerLabel.textContent = App.pctShort(points[i].rate);
         markerLabel.setAttribute("text-anchor",
           px > W - m.r - 36 ? "end" : px < m.l + 36 ? "start" : "middle");
         markerLabel.setAttribute("x", px > W - m.r - 36 ? px + 6 : px < m.l + 36 ? px - 6 : px);
@@ -937,7 +937,7 @@
         tip.append(...[
           el("strong", { text: pt.tag }),
           pt.at ? el("span", { class: "muted", text: App.date(pt.at) }) : null,
-          el("span", { text: App.pct(pt.rate) }),
+          el("span", { text: App.pctShort(pt.rate) }),
           el("span", { class: "muted",
             text: App.t("bar.label", { p: App.num(pt.p), f: App.num(pt.f), s: App.num(pt.s) }) }),
         ].filter(Boolean));

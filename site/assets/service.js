@@ -44,7 +44,7 @@
     App.setMeta(
       App.t("service.metaTitle", { name: slug }) + " · " + App.t("site.title"),
       App.t("service.metaDescription", {
-        name: slug, tag, pass: App.num(p), total: App.num(p + f + s), rate: App.pct(App.rate(p, f, s)),
+        name: slug, tag, pass: App.num(p), total: App.num(p + f + s), rate: App.pctShort(App.rate(p, f, s)),
       }),
       "?s=" + encodeURIComponent(slug));
 
