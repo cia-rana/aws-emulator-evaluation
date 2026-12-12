@@ -107,7 +107,6 @@
 
   function renderServices(rows, announce) {
     const query = $("filter").value.trim().toLowerCase();
-    const show = $("show").value;
     const tag = App.versions[idx].tag;
     // A filter looks through every service, whatever is listed.
     const majorOnly = !showAll && !query;
@@ -115,7 +114,6 @@
     $("scope-note").hidden = !majorOnly;
     const visible = rows.filter((row) => {
       if (majorOnly && !MAJOR.has(row.slug)) return false;
-      if (show === "failing" && row.f === 0) return false;
       return !query || row.slug.includes(query) || row.name.toLowerCase().includes(query);
     });
 
@@ -164,7 +162,6 @@
     if (idx !== App.latest) await App.loadHistory(idx, idx);
     $("version").addEventListener("change", (event) => setVersion(App.tagIndex.get(event.target.value)));
     $("filter").addEventListener("input", () => renderServices(serviceRows(), true));
-    $("show").addEventListener("change", () => renderServices(serviceRows(), true));
     showAll = App.params.get("all") === "1";
     $("scope").addEventListener("click", () => {
       showAll = !showAll;
