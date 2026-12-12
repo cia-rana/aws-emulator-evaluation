@@ -183,7 +183,7 @@
     }
     const fromTag = App.versions[from].tag;
     const toTag = App.versions[to].tag;
-    target.append(el("dl", { class: "tiles" }, App.CHANGE_ORDER.map((name) =>
+    target.append(el("dl", { class: "tiles tiles-top" }, App.CHANGE_ORDER.map((name) =>
       App.tile(App.t("change." + name), App.num(groups.get(name).length),
         ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null))));
     for (const name of App.CHANGE_ORDER) {

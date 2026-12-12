@@ -537,6 +537,12 @@ main > section:first-of-type {
   border-radius: 8px;
 }
 
+/* Where some tiles have a note and others none, the figures line up from
+   the top: a note that wraps then grows downwards and moves no figure. */
+.tiles-top .tile {
+  justify-content: flex-start;
+}
+
 .tile dt {
   color: var(--muted);
   font-size: 0.875rem;
