@@ -66,6 +66,8 @@
         before ? App.signed(p + f + s - before[0] - before[1] - before[2]) : null)
     );
 
+    renderChangeTiles();
+
     const overall = $("overall");
     overall.textContent = "";
     if (p + f + s === 0) {
@@ -76,6 +78,28 @@
       overall.append(bar, el("ul", { class: "legend" },
         ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))));
     }
+  }
+
+  // How the checks changed: since the version compared with, or else since
+  // the version before. The checks are all loaded, so this costs nothing.
+  function renderChangeTiles() {
+    const from = base !== null ? base : idx - 1;
+    const tiles = $("change-tiles");
+    const since = $("change-since");
+    tiles.textContent = "";
+    since.textContent = "";
+    tiles.hidden = since.hidden = from < 0 || from === idx;
+    if (tiles.hidden) return;
+    const counts = Object.fromEntries(App.CHANGE_ORDER.map((name) => [name, 0]));
+    for (const unit of data.units) {
+      const change = App.classify(App.stateAt(unit.t, from), App.stateAt(unit.t, idx));
+      if (change !== "unchanged") counts[change]++;
+    }
+    tiles.append(...App.CHANGE_ORDER.map((name) =>
+      App.tile(App.t("change." + name), App.num(counts[name]),
+        ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null)));
+    since.textContent = App.t(base !== null ? "service.changesFrom" : "service.changesSince",
+      { tag: App.versions[from].tag });
   }
 
   function renderTrend() {

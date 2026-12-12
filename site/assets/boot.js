@@ -22,6 +22,9 @@
   // Until the data is there, the sections are left out (see style.css), so
   // that they appear once, in place, instead of pushing each other around.
   root.classList.add("booting");
+  // A service page comparing two versions has a notice saying so; its room
+  // is kept from the start.
+  if (params.get("base")) root.classList.add("with-base");
 
   if (!window.fetch) return;
   // A failure here is handled by whoever picks the request up later.
