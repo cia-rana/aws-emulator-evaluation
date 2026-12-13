@@ -153,9 +153,11 @@ pre {
 
 /* ---------------------------------------------------------------- header */
 
-/* The header stays at the top while the page scrolls. Whatever is scrolled
-   to, or gets focus, stops below it: common.js keeps --header-h to the
-   header's height. */
+/* The header stays at the top while the page scrolls. Whatever below it is
+   scrolled to, or gets focus, stops under it: common.js keeps --header-h to
+   the header's height. This is a margin of those elements, not a padding of
+   the page: with a padding, the header's own controls would count as hidden
+   behind it, and using one would scroll the page away. */
 .site-header {
   position: sticky;
   top: 0;
@@ -164,8 +166,10 @@ pre {
   background: var(--surface);
 }
 
-html {
-  scroll-padding-top: calc(var(--header-h, 3.5rem) + 0.5rem);
+main,
+main *,
+.site-footer * {
+  scroll-margin-top: calc(var(--header-h, 3.5rem) + 0.5rem);
 }
 
 /* On a short screen (a phone held sideways, or a page zoomed in) it would
@@ -175,8 +179,10 @@ html {
     position: static;
   }
 
-  html {
-    scroll-padding-top: 0;
+  main,
+  main *,
+  .site-footer * {
+    scroll-margin-top: 0;
   }
 }
 
@@ -971,6 +977,56 @@ th[aria-sort="descending"] .sort-icon::after {
 
 .check-id {
   overflow-wrap: anywhere;
+}
+
+/* The list of checks has fixed columns: what opens in a row wraps within
+   its column instead of widening it. On a narrow screen it scrolls sideways. */
+.units-table {
+  table-layout: fixed;
+  min-width: 50rem;
+}
+
+.units-table .c-status {
+  width: 8rem;
+}
+
+.units-table .c-kind {
+  width: 7.5rem;
+}
+
+.units-table .c-since {
+  width: 7.5rem;
+}
+
+.units-table .c-related {
+  width: 12rem;
+}
+
+.units-table pre,
+.units-table code,
+.units-table .related a {
+  overflow-wrap: anywhere;
+}
+
+/* A narrow screen keeps the check's column the widest. */
+@media (max-width: 48rem) {
+  .units-table {
+    min-width: 42rem;
+  }
+
+  .units-table .c-status,
+  .units-table .c-kind,
+  .units-table .c-since {
+    width: 6.5rem;
+  }
+
+  .units-table .c-related {
+    width: 9rem;
+  }
+
+  .units-table .badge {
+    white-space: normal;
+  }
 }
 
 /* A check's scenario, under its name. */

@@ -124,6 +124,12 @@
 
   // A step's phase (setup, task or teardown), in the page's language, with
   // what parts it from the text before it: a space, or Japanese brackets.
+  // What did not match in a step (status, body, ...), in the page's language.
+  function mismatchText(code) {
+    const key = "mismatch." + code;
+    return App.t(key) === key ? code : App.t(key);
+  }
+
   function phaseText(phase) {
     const key = "phase." + phase;
     return App.t("step.phase", { phase: App.t(key) === key ? phase : App.t(key) });
@@ -248,7 +254,7 @@
         // Details keep the first steps of a check only; later ones lack the reason.
         const step = d && d.steps ? d.steps[n - 1] : null;
         lines.append(el("li", { class: "step-bad", text: "✕ " + App.t("ops.steps.failed", { i: n, total }) +
-          (step ? phaseText(step[0]) + " — " + App.t("step." + step[2]) + (step[3] ? ": " + step[3] : "") : "") }));
+          (step ? phaseText(step[0]) + " — " + App.t("step." + step[2]) + (step[3] ? ": " + mismatchText(step[3]) : "") : "") }));
       }
     }
     item.append(lines);
@@ -298,7 +304,7 @@
     const json = (value) => el("pre", { text: JSON.stringify(value, null, 1) });
     if (d.cause) add("detail.cause", el("code", { text: d.cause }));
     if (d.op) add("detail.operation", el("code", { text: d.op }));
-    if (d.mm) add("detail.mismatch", el("code", { text: d.mm }));
+    if (d.mm) add("detail.mismatch", mismatchText(d.mm));
     // The operation, mismatch and values above describe the first step that failed.
     if (d.fs) add("detail.failedStep", App.t("detail.stepOf", { i: d.fs, total: d.ts || "?" }));
     // Long checks keep only their first steps, so the tally is shown when complete.
@@ -317,7 +323,7 @@
           el("li", { class: outcome === "p" ? null : "step-bad" },
             el("code", { text: op }),
             el("span", { class: "muted", text: phaseText(phase) }), " — ",
-            (outcome === "p" ? "✓ " : "✕ ") + App.t("step." + outcome) + (mismatch ? ": " + mismatch : ""))))
+            (outcome === "p" ? "✓ " : "✕ ") + App.t("step." + outcome) + (mismatch ? ": " + mismatchText(mismatch) : ""))))
       );
     }
     return box;
@@ -445,8 +451,13 @@
       ? ["col.before", "col.after", "col.check", "col.kind", "col.related"]
       : ["col.status", "col.check", "col.kind", "col.since", "col.related"];
     const tbody = el("tbody");
-    const table = el("table", { class: "data" },
+    // The columns have set widths, so that opening a check's steps or details
+    // does not move them.
+    const COLS = { "col.before": "c-status", "col.after": "c-status", "col.status": "c-status",
+      "col.check": "c-check", "col.kind": "c-kind", "col.since": "c-since", "col.related": "c-related" };
+    const table = el("table", { class: "data units-table" },
       el("caption", { class: "sr-only", text: caption }),
+      el("colgroup", {}, headers.map((key) => el("col", { class: COLS[key] }))),
       el("thead", {}, el("tr", {}, headers.map((key) => el("th", { scope: "col", text: App.t(key) })))),
       tbody);
 
