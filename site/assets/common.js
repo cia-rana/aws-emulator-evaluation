@@ -749,6 +749,22 @@
   }
 
   /** Index of the version named by a URL parameter, or the fallback. */
+  // The first version in which a timeline has any checks, or null if none.
+  App.firstVersion = function (timeline) {
+    const point = timeline.find(([, p, f, s]) => p + f + s > 0);
+    return point ? point[0] : null;
+  };
+  // The last version in which a timeline has any checks, or null if none.
+  // A point holds until the next one, so checks that are still there last
+  // to the newest version.
+  App.lastVersion = function (timeline) {
+    for (let i = timeline.length - 1; i >= 0; i--) {
+      const [, p, f, s] = timeline[i];
+      if (p + f + s === 0) continue;
+      return i + 1 < timeline.length ? timeline[i + 1][0] - 1 : App.versions.length - 1;
+    }
+    return null;
+  };
   App.versionParam = function (name, fallback) {
     const tag = App.params.get(name);
     return tag !== null && App.tagIndex.has(tag) ? App.tagIndex.get(tag) : fallback;
@@ -878,10 +894,13 @@
     return v.tag + (day ? " · " + day : "") + latest;
   };
 
-  App.fillVersions = function (select, selected, noneKey) {
+  // The versions from index to (the newest by default) down to index from
+  // (the oldest by default).
+  App.fillVersions = function (select, selected, noneKey, from, to) {
     select.textContent = "";
     if (noneKey) select.append(el("option", { value: "", text: App.t(noneKey) }));
-    for (let i = App.versions.length - 1; i >= 0; i--) {
+    const top = to === undefined || to === null ? App.versions.length - 1 : to;
+    for (let i = top; i >= (from || 0); i--) {
       select.append(el("option", { value: App.versions[i].tag, text: App.versionLabel(i) }));
     }
     select.value = selected === null || selected === undefined ? "" : App.versions[selected].tag;

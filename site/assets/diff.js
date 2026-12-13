@@ -91,7 +91,7 @@
           cell: (r) => App.signed(r.f) },
         { key: "link", label: App.t("col.details"), sortable: false, value: () => 0,
           cell: (r) => el("a", {
-            href: App.href("service.html", { s: r.slug, v: toTag, base: fromTag }),
+            href: serviceHref(r.slug, toTag, fromTag),
             "aria-label": App.t("diff.viewFor", { service: r.slug }),
             text: App.t("diff.view"),
           }) },
@@ -139,6 +139,21 @@
     }
   }
 
+  // A service page comparing the two versions. A service that has no checks
+  // in one of them (added or removed in between) is shown, without a
+  // comparison, at the version that has them.
+  function serviceHref(slug, toTag, fromTag, q) {
+    const svc = App.services.find((s) => s.slug === slug);
+    const total = (tag) => {
+      if (!svc || !svc.t) return 1;
+      const [p, f, s] = App.countsAt(svc.t, App.tagIndex.get(tag));
+      return p + f + s;
+    };
+    if (total(fromTag) === 0) return App.href("service.html", { s: slug, v: toTag, base: "none", q });
+    if (total(toTag) === 0) return App.href("service.html", { s: slug, v: fromTag, base: "none", q });
+    return App.href("service.html", { s: slug, v: toTag, base: fromTag, q });
+  }
+
   function changeList(items, toTag, fromTag) {
     const list = el("ul", { class: "change-list" });
     let shown = 0;
@@ -149,11 +164,11 @@
         const item = items[shown];
         // The check's own row on a service page links to what it is about.
         list.append(el("li", {},
-          el("a", { href: App.href("service.html", { s: item.services[0], v: toTag, base: fromTag, q: item.id }) },
+          el("a", { href: serviceHref(item.services[0], toTag, fromTag, item.id) },
             el("code", { class: "check-id", text: item.id })), " ",
           el("span", { class: "muted" }, "(",
             item.services.map((s, i) => [i ? ", " : "",
-              el("a", { href: App.href("service.html", { s, v: toTag, base: fromTag }), text: s })]),
+              el("a", { href: serviceHref(s, toTag, fromTag), text: s })]),
             ")")));
       }
       const left = items.length - shown;

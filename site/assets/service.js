@@ -15,6 +15,10 @@
   // they say how each step of a failing wire check went.
   let failures = null;
   let idx = 0;
+  // The first and last versions that have checks of this service: nothing
+  // outside them is offered, as there is nothing to show or to compare with.
+  let first = 0;
+  let last = 0;
   // The version compared with: the one chosen, or else the one before idx.
   // chosenBase is undefined while nothing is chosen, and null for "none".
   let chosenBase;
@@ -26,8 +30,8 @@
   const modeValue = { plain: "all", diff: "all" };
 
   function resolveBase() {
-    base = chosenBase !== undefined ? chosenBase : idx > 0 ? idx - 1 : null;
-    if (base === idx) base = null;
+    base = chosenBase !== undefined ? chosenBase : idx > first ? idx - 1 : null;
+    if (base === idx || (base !== null && (base < first || base > last))) base = null;
   }
 
   function fillSelect(select, options, value) {
@@ -44,11 +48,16 @@
     $("title").textContent = slug;
     $("subtitle").textContent = "";
     $("subtitle").append(el("code", { text: summary.id }));
+    // A service the emulator no longer has: say since when.
+    if (last < App.latest) {
+      $("subtitle").append(" ", el("span", { class: "muted",
+        text: App.t("service.gone", { tag: App.versions[last].tag }) }));
+    }
     $("crumb-current").textContent = slug;
     $("crumb-home").href = App.href("./", { v: idx === App.latest ? null : tag });
 
-    App.fillVersions($("version"), idx);
-    App.fillVersions($("base"), base, "service.compare.none");
+    App.fillVersions($("version"), idx, null, first, last);
+    App.fillVersions($("base"), base, "service.compare.none", first, last);
 
     const [p, f, s] = App.countsAt(summary.t, idx);
     const before = base === null ? null : App.countsAt(summary.t, base);
@@ -94,16 +103,18 @@
   }
 
   function renderTrend() {
-    const points = App.versions.map((v, i) => {
-      const [p, f, s] = App.countsAt(summary.t, i);
+    // From the version the service first appeared in; the chart counts its
+    // points from there.
+    const points = App.versions.slice(first, last + 1).map((v, i) => {
+      const [p, f, s] = App.countsAt(summary.t, first + i);
       return { tag: v.tag, at: v.publishedAt, rate: App.rate(p, f, s), p, f, s };
     });
     App.trend($("trend"), points, {
-      selected: idx,
-      onScrub: scrub,
+      selected: idx - first,
+      onScrub: (i) => scrub(first + i),
       onSelect: (i) => {
         scrubTo = null;
-        setState({ idx: i });
+        setState({ idx: first + i });
       },
     });
   }
@@ -537,6 +548,23 @@
     // The service's own history is computed from its checks, so this page
     // never needs the site-wide history file.
     summary = Object.assign({}, summary, { t: App.timelineOf(data.units) });
+    first = App.firstVersion(summary.t) || 0;
+    last = App.lastVersion(summary.t);
+    if (last === null) last = App.latest;
+    // An address from before the service existed or after it was removed (an
+    // old link, or a comparison in which it was added) shows the nearest
+    // version that has it.
+    idx = Math.min(Math.max(idx, first), last);
+    if (chosenBase !== undefined && chosenBase !== null && (chosenBase < first || chosenBase > last)) {
+      chosenBase = null;
+    }
+    resolveBase();
+    if (App.params.get("v") !== null || App.params.get("base") !== null) {
+      App.setParams({
+        v: idx === App.latest ? null : App.versions[idx].tag,
+        base: chosenBase === undefined ? null : base === null ? "none" : App.versions[base].tag,
+      });
+    }
 
     // A search result links here with the name of the check to show.
     op = App.params.get("op") || "";
