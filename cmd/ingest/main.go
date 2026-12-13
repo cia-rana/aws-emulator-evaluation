@@ -23,6 +23,8 @@
 //	                            earlier version
 //	data/svcpairs/<tag>.json    the same per service, fixed and regressed only,
 //	                            for the latest versions
+//	data/card.png               the picture shown with a link to the site
+//	data/cards/<tag>.png        the same for each of the latest versions
 //	data/search/                names of all current checks, for the site search:
 //	                            a word list (dict.json), the checks containing
 //	                            each word (t-<word>.json, b<n>.json), and the
@@ -1050,7 +1052,11 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	if err := writePairs(dataDir, state); err != nil {
 		return err
 	}
-	if err := writeCard(filepath.Join(dataDir, "card.png"), versions, servicesWithChecks(timelines)); err != nil {
+	if err := writeCards(filepath.Join(dataDir, "cards"), versions, timelines); err != nil {
+		return err
+	}
+	if err := writeCard(filepath.Join(dataDir, "card.png"), filepath.Join(dataDir, "cards"),
+		versions, servicesWithChecks(timelines)); err != nil {
 		return err
 	}
 	if _, err := writeJSON(filepath.Join(dataDir, "summary.json"), summary); err != nil {
@@ -1645,7 +1651,9 @@ func run() error {
 	scoresDir := flag.String("scores-dir", "", "read <tag>.json(.gz) files instead of GitHub")
 	checkSize := flag.String("check-size", "", "directory to check against the size limits")
 	sitemap := flag.String("sitemap", "", "write a sitemap to this file (needs -site-url)")
-	siteURL := flag.String("site-url", "", "public URL of the site, for the sitemap")
+	siteURL := flag.String("site-url", "", "public URL of the site, for the sitemap and the pages to share")
+	flag.StringVar(&pngOptimizer, "png-optimizer", "", "oxipng, to store new pictures in fewer bytes")
+	shareDir := flag.String("share-dir", "", "write a page to share per version, <tag>/index.html, to this directory (needs -site-url)")
 	flag.Parse()
 
 	state := newState()
@@ -1707,7 +1715,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs"} {
+	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs", "cards"} {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}
@@ -1720,15 +1728,24 @@ func run() error {
 	}
 
 	if !changed && statErr == nil && len(state.Versions) > 0 {
-		// Nothing new to ingest, but the card's design may have changed.
+		// Nothing new to ingest; card.png is written again in case it is
+		// missing. The cards in data/cards are final: a new design shows from
+		// the next release on, or for all with -rebuild.
 		versions, timelines := derive(state)
-		if err := writeCard(filepath.Join(*dataDir, "card.png"), versions, servicesWithChecks(timelines)); err != nil {
+		if err := writeCard(filepath.Join(*dataDir, "card.png"), filepath.Join(*dataDir, "cards"),
+			versions, servicesWithChecks(timelines)); err != nil {
 			return err
 		}
 	}
 
 	if *sitemap != "" {
 		if err := writeSitemap(*sitemap, *siteURL, state); err != nil {
+			return err
+		}
+	}
+	if *shareDir != "" && len(state.Versions) > 0 {
+		versions, timelines := derive(state)
+		if err := writeSharePages(*shareDir, *siteURL, versions, timelines); err != nil {
 			return err
 		}
 	}

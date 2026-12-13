@@ -3,13 +3,17 @@ package main
 import (
 	"bytes"
 	_ "embed"
+	"errors"
 	"fmt"
 	"image"
 	"image/color"
 	"image/draw"
 	"image/png"
+	"io/fs"
 	"math"
 	"os"
+	"os/exec"
+	"path/filepath"
 
 	"golang.org/x/image/font"
 	"golang.org/x/image/font/opentype"
@@ -283,14 +287,111 @@ func servicesWithChecks(timelines map[string][][4]int) int {
 	return n
 }
 
-// writeCard writes the card of the latest version.
-func writeCard(path string, versions []versionOut, services int) error {
+// servicesAt counts the services with checks in version idx, as
+// servicesWithChecks does for the latest one.
+func servicesAt(timelines map[string][][4]int, idx int) int {
+	n := 0
+	for _, t := range timelines {
+		var last *[4]int
+		for i := range t {
+			if t[i][0] > idx {
+				break
+			}
+			last = &t[i]
+		}
+		if last != nil && last[1]+last[2]+last[3] > 0 {
+			n++
+		}
+	}
+	return n
+}
+
+// cardKeep is for how many of the latest versions a card of their own is
+// kept, at about 18 KB each; a page shared for an older version goes
+// without a picture.
+var cardKeep = 300 // a variable for the tests
+
+// hasCard says whether version idx of n has a card in data/cards.
+func hasCard(idx, n int) bool { return idx >= n-cardKeep }
+
+// writeCards writes data/cards/<tag>.png for the latest versions. A card
+// names its version in its address, so a site that keeps pictures by
+// address never shows an older one for a newer version. A card there
+// already is left alone: it is final.
+func writeCards(dir string, versions []versionOut, timelines map[string][][4]int) error {
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return err
+	}
+	wanted := map[string]bool{}
+	var fresh []string
+	for idx := range versions {
+		tag := versions[idx].Tag
+		if !hasCard(idx, len(versions)) || !fileSafeTag.MatchString(tag) {
+			continue
+		}
+		name := tag + ".png"
+		wanted[name] = true
+		path := filepath.Join(dir, name)
+		if _, err := os.Stat(path); err == nil {
+			continue
+		} else if !errors.Is(err, fs.ErrNotExist) {
+			return err
+		}
+		data, err := cardPNG(versions[idx], servicesAt(timelines, idx))
+		if err != nil {
+			return err
+		}
+		if err := os.WriteFile(path, data, 0o644); err != nil {
+			return err
+		}
+		fresh = append(fresh, path)
+	}
+	if err := optimizePNG(fresh); err != nil {
+		return err
+	}
+	return removeStale(dir, wanted)
+}
+
+// pngOptimizer names oxipng (-png-optimizer), which stores a picture in
+// fewer bytes without changing a pixel of it. Without it the cards are
+// as Go writes them, a sixth larger.
+var pngOptimizer string
+
+// optimizePNG runs the optimizer once on the given pictures; it works on
+// several at a time.
+func optimizePNG(paths []string) error {
+	if pngOptimizer == "" || len(paths) == 0 {
+		return nil
+	}
+	// Level 2 with zopfli: as small as the highest level here, at a
+	// twelfth of the time.
+	args := append([]string{"--quiet", "--opt", "2", "--zopfli", "--strip", "safe", "--"}, paths...)
+	cmd := exec.Command(pngOptimizer, args...)
+	cmd.Stdout, cmd.Stderr = os.Stderr, os.Stderr
+	if err := cmd.Run(); err != nil {
+		return fmt.Errorf("%s: %w", pngOptimizer, err)
+	}
+	return nil
+}
+
+// writeCard writes the card of the latest version: a copy of its card in
+// cards, when there is one.
+func writeCard(path, cards string, versions []versionOut, services int) error {
 	if len(versions) == 0 {
 		return nil
 	}
-	data, err := cardPNG(versions[len(versions)-1], services)
+	latest := versions[len(versions)-1]
+	if fileSafeTag.MatchString(latest.Tag) {
+		if data, err := os.ReadFile(filepath.Join(cards, latest.Tag+".png")); err == nil {
+			return os.WriteFile(path, data, 0o644)
+		}
+	}
+	data, err := cardPNG(latest, services)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(path, data, 0o644)
+	if err := os.WriteFile(path, data, 0o644); err != nil {
+		return err
+	}
+	return optimizePNG([]string{path})
 }

@@ -7,6 +7,7 @@
 package main
 
 import (
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -49,7 +50,10 @@ var assetRef = regexp.MustCompile(`(src|href)="(assets/[A-Za-z0-9._-]+\.(?:js|cs
 // before and after. In the pages, every reference to a script or style sheet
 // gets the hash of that file's content as ?h=, which makes the URL one whose
 // content never changes: the service worker (site/sw.js) keeps those for good.
-func build(src, out string, exclude map[string]bool) (before, after int64, err error) {
+// cardRef is what -card may name: a card of one version, under data/cards.
+var cardRef = regexp.MustCompile(`^data/cards/[A-Za-z0-9][A-Za-z0-9._-]*\.png$`)
+
+func build(src, out string, exclude map[string]bool, card string) (before, after int64, err error) {
 	m := newMinifier()
 	hashes := map[string]string{} // "assets/x.js" -> hash of the minified file
 	var pages []string
@@ -124,6 +128,11 @@ func build(src, out string, exclude map[string]bool) (before, after int64, err e
 				}
 				return []byte(fmt.Sprintf(`%s="%s?h=%s"`, parts[1], parts[2], hash))
 			})
+			if card != "" {
+				// The pages point at the latest version's card by an address of
+				// its own, which sites that keep pictures have not seen before.
+				edited = bytes.ReplaceAll(edited, []byte("data/card.png"), []byte(card))
+			}
 			return edited, missing
 		}
 		if _, err := minifyTo(filepath.Join(src, rel), filepath.Join(out, rel), "text/html", addHashes); err != nil {
@@ -155,7 +164,7 @@ func link(path, target string) error {
 	return out.Close()
 }
 
-func run(src, out string, exclude ...string) error {
+func run(src, out, card string, exclude ...string) error {
 	if out == "" {
 		return errors.New("-out is required")
 	}
@@ -175,13 +184,21 @@ func run(src, out string, exclude ...string) error {
 	if entries, err := os.ReadDir(outAbs); err == nil && len(entries) > 0 {
 		return fmt.Errorf("%s exists and is not empty; remove it first", out)
 	}
+	if card != "" {
+		if !cardRef.MatchString(card) {
+			return fmt.Errorf("-card %q is not a card under data/cards", card)
+		}
+		if _, err := os.Stat(filepath.Join(srcAbs, filepath.FromSlash(card))); err != nil {
+			return fmt.Errorf("-card: %w", err)
+		}
+	}
 	skip := map[string]bool{}
 	for _, name := range exclude {
 		if name = strings.Trim(filepath.ToSlash(name), "/"); name != "" {
 			skip[name] = true
 		}
 	}
-	before, after, err := build(srcAbs, outAbs, skip)
+	before, after, err := build(srcAbs, outAbs, skip, card)
 	if err != nil {
 		return err
 	}
@@ -193,8 +210,9 @@ func main() {
 	src := flag.String("src", "site", "directory with the site's sources")
 	out := flag.String("out", "", "directory to write the minified copy to (must not exist or be empty)")
 	exclude := flag.String("exclude", "", "comma-separated paths under -src to leave out of the copy")
+	card := flag.String("card", "", "card the pages show beside links to them, instead of data/card.png (data/cards/<tag>.png)")
 	flag.Parse()
-	if err := run(*src, *out, strings.Split(*exclude, ",")...); err != nil {
+	if err := run(*src, *out, *card, strings.Split(*exclude, ",")...); err != nil {
 		fmt.Fprintln(os.Stderr, "minify:", err)
 		os.Exit(1)
 	}

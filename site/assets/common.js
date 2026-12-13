@@ -1336,6 +1336,15 @@
       const url = new URL(location.href);
       url.searchParams.delete("lang");
       url.hash = "";
+      // The overview of one version is shared as that version's own page,
+      // v/<tag>/, which gives sites showing links its picture and figures
+      // (see cmd/ingest/share.go) and leads on to this one.
+      const tag = url.searchParams.get("v");
+      const page = url.pathname.slice(url.pathname.lastIndexOf("/") + 1);
+      if (tag && (page === "" || page === "index.html") && [...url.searchParams.keys()].length === 1 &&
+          App.tagIndex && App.tagIndex.has(tag)) {
+        return new URL("v/" + encodeURIComponent(tag) + "/", url).toString();
+      }
       return url.toString();
     };
     const shareLink = ([name, build, path]) => {

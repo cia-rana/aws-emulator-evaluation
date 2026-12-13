@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -39,7 +40,7 @@ func TestMinifiesTextAndKeepsTheRest(t *testing.T) {
 	write(t, filepath.Join(src, "assets", "style.css"), "a {\n  color: #ff0000;\n}\n")
 	write(t, filepath.Join(src, "data", "x.json"), data)
 
-	if err := run(src, out); err != nil {
+	if err := run(src, out, ""); err != nil {
 		t.Fatal(err)
 	}
 	html := read(t, filepath.Join(out, "index.html"))
@@ -81,7 +82,7 @@ func TestExcludeLeavesPathsOut(t *testing.T) {
 	write(t, filepath.Join(src, "data", "services", "s3.json"), "{}")
 	write(t, filepath.Join(src, "data", "base", "s3.json"), "{}")
 	write(t, filepath.Join(src, "data", "summary.json"), "{}")
-	if err := run(src, out, "data/services/", "data/summary.json"); err != nil {
+	if err := run(src, out, "", "data/services/", "data/summary.json"); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]bool{
@@ -99,7 +100,7 @@ func TestUnknownAssetIsAnError(t *testing.T) {
 	root := t.TempDir()
 	src := filepath.Join(root, "site")
 	write(t, filepath.Join(src, "index.html"), "<script src=\"assets/missing.js\"></script>")
-	if err := run(src, filepath.Join(root, "dist")); err == nil || !strings.Contains(err.Error(), "assets/missing.js") {
+	if err := run(src, filepath.Join(root, "dist"), ""); err == nil || !strings.Contains(err.Error(), "assets/missing.js") {
 		t.Errorf("want an error naming the file, got %v", err)
 	}
 }
@@ -109,16 +110,40 @@ func TestRefusesToOverwrite(t *testing.T) {
 	src := filepath.Join(root, "site")
 	write(t, filepath.Join(src, "index.html"), "<p>x</p>")
 	for _, out := range []string{"", src, filepath.Join(src, "dist"), root} {
-		if err := run(src, out); err == nil {
+		if err := run(src, out, ""); err == nil {
 			t.Errorf("out=%q: want an error", out)
 		}
 	}
 	full := filepath.Join(root, "full")
 	write(t, filepath.Join(full, "keep.txt"), "x")
-	if err := run(src, full); err == nil {
+	if err := run(src, full, ""); err == nil {
 		t.Error("non-empty output directory: want an error")
 	}
 	if got := read(t, filepath.Join(src, "index.html")); got != "<p>x</p>" {
 		t.Errorf("source changed: %q", got)
+	}
+}
+
+func TestCardPointsPagesAtTheLatestCard(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "site")
+	write(t, filepath.Join(src, "index.html"),
+		"<!doctype html><html lang=\"en\"><head><title>T</title>"+
+			"<meta property=\"og:image\" content=\"https://example.test/data/card.png\"></head><body></body></html>\n")
+	write(t, filepath.Join(src, "data", "card.png"), "png")
+	write(t, filepath.Join(src, "data", "cards", "v1.2.png"), "png")
+
+	out := filepath.Join(root, "dist")
+	if err := run(src, out, "data/cards/v1.2.png"); err != nil {
+		t.Fatal(err)
+	}
+	if html := read(t, filepath.Join(out, "index.html")); !strings.Contains(html, "https://example.test/data/cards/v1.2.png") {
+		t.Errorf("card not replaced: %q", html)
+	}
+	// Only a card that is there, under data/cards, is accepted.
+	for i, card := range []string{"data/cards/v9.png", "data/card.png", "data/cards/../card.png", "data/cards/a\"b.png"} {
+		if err := run(src, filepath.Join(root, fmt.Sprint("bad", i)), card); err == nil {
+			t.Errorf("%q accepted", card)
+		}
 	}
 }

@@ -47,7 +47,7 @@ jobs:
       # Installs the Go version named in mise.toml.
       - uses: jdx/mise-action@v5.6.0
         with:
-          install_args: go
+          install_args: go oxipng
 
       - name: Restore stored data
         run: |
@@ -70,7 +70,8 @@ jobs:
           MAX_VERSIONS: ${{ vars.MAX_VERSIONS }}
         run: |
           site_url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
-          args=(-data-dir site/data -check-size site -sitemap site/sitemap.xml -site-url "$site_url")
+          args=(-data-dir site/data -check-size site -sitemap site/sitemap.xml -site-url "$site_url"
+            -share-dir site/v -png-optimizer oxipng)
           if [ "$REBUILD" = "true" ]; then args+=(-rebuild); fi
           if [[ "$MAX_VERSIONS" =~ ^[0-9]+$ ]]; then args+=(-max-versions "$MAX_VERSIONS"); fi
           go run ./cmd/ingest "${args[@]}"
@@ -111,9 +112,18 @@ jobs:
       # The deployed copy has its HTML, CSS and JavaScript minified. It leaves
       # out what only the ingest command reads: the pages load a service as
       # data/base and data/tail, and never summary.json.
+      # The pages point at the latest version's card by its own address, so
+      # that sites keeping pictures by address show the current one.
       - name: Minify
         if: steps.decide.outputs.deploy == 'true'
-        run: go run ./cmd/minify -src site -out dist -exclude data/services,data/summary.json
+        env:
+          LATEST: ${{ steps.ingest.outputs.latest }}
+        run: |
+          args=(-src site -out dist -exclude data/services,data/summary.json)
+          if [ -n "$LATEST" ] && [ -f "site/data/cards/${LATEST}.png" ]; then
+            args+=(-card "data/cards/${LATEST}.png")
+          fi
+          go run ./cmd/minify "${args[@]}"
 
       - name: Upload site
         if: steps.decide.outputs.deploy == 'true'
