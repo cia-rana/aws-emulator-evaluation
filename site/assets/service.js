@@ -121,6 +121,13 @@
     });
   }
 
+  // A step's phase (setup, task or teardown), in the page's language, with
+  // what parts it from the text before it: a space, or Japanese brackets.
+  function phaseText(phase) {
+    const key = "phase." + phase;
+    return App.t("step.phase", { phase: App.t(key) === key ? phase : App.t(key) });
+  }
+
   // Operations and failure details live in a separate file that is fetched on first use.
   function renderOps() {
     const target = $("ops");
@@ -240,7 +247,7 @@
         // Details keep the first steps of a check only; later ones lack the reason.
         const step = d && d.steps ? d.steps[n - 1] : null;
         lines.append(el("li", { class: "step-bad", text: "✕ " + App.t("ops.steps.failed", { i: n, total }) +
-          (step ? " (" + step[0] + ") — " + App.t("step." + step[2]) + (step[3] ? ": " + step[3] : "") : "") }));
+          (step ? phaseText(step[0]) + " — " + App.t("step." + step[2]) + (step[3] ? ": " + step[3] : "") : "") }));
       }
     }
     item.append(lines);
@@ -311,8 +318,8 @@
         el("h4", { class: "muted", style: "margin:.6rem 0 0;font-size:inherit", text: App.t("detail.steps") }),
         el("ol", { class: "steps" }, d.steps.map(([phase, op, outcome, mismatch]) =>
           el("li", { class: outcome === "p" ? null : "step-bad" },
-            el("code", { text: op }), " ",
-            el("span", { class: "muted", text: "(" + phase + ")" }), " — ",
+            el("code", { text: op }),
+            el("span", { class: "muted", text: phaseText(phase) }), " — ",
             (outcome === "p" ? "✓ " : "✕ ") + App.t("step." + outcome) + (mismatch ? ": " + mismatch : ""))))
       );
     }
