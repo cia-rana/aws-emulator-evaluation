@@ -9,7 +9,7 @@
 
   let from = 0;
   let to = 0;
-  const sort = { key: "rate", dir: "asc" };
+  const sort = { key: "rate", dir: "desc" }; // the largest rise first
   let counts = null; // checks changed, per kind, when counted in advance (App.loadPair)
   let svcCounts = null; // per service, fixed and regressed (App.loadServicePairs)
   // Check-level results per "from:to" pair: {status: "loading"|"done"|"error", changes: Map}
