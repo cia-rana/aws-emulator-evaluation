@@ -331,7 +331,7 @@ window.I18N = {
     "col.stepsFailed": "失敗ステップ",
     "units.h2": "チェック一覧",
     "units.show": "チェック一覧を表示",
-    "units.source": "チェック名から、aws/aws-emulator-evaluation-suite にあるそのテストへ移れます。behavioral のチェックは Python のスクリプト、wire のチェックは記録された各ステップです。",
+    "units.source": "チェック名から、aws/aws-emulator-evaluation-suite にあるそのテストへ移れます。振る舞いチェックは Python のスクリプト、ワイヤチェックは記録された各ステップです。",
     "units.caption": "{tag} における {service} のチェック",
     "units.status": "状態",
     "units.status.all": "すべてのチェック",
