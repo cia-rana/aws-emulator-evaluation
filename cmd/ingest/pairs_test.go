@@ -3,6 +3,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 )
@@ -37,19 +38,58 @@ func checkPairs(t *testing.T, state *State, to int, doc pairsDoc) {
 	}
 }
 
+// Per service too, as the site reads the file: fixed and regressed only.
+func checkSvcPairs(t *testing.T, state *State, to int, doc svcPairsDoc) {
+	t.Helper()
+	if len(state.Slugs) != 2 || len(doc.S) == 0 {
+		t.Fatalf("expected two services with changes, got %v and %v", state.Slugs, doc.S)
+	}
+	for service, slug := range state.Slugs {
+		for back := 1; back <= to; back++ {
+			var want [2]int
+			for _, unit := range state.Units {
+				if !slices.Contains(unit.Services, service) {
+					continue
+				}
+				switch changeKind(codeAt(unit, to-back), codeAt(unit, to)) {
+				case pairFixed:
+					want[0]++
+				case pairRegressed:
+					want[1]++
+				}
+			}
+			var got [2]int
+			at := 0
+			for i := 0; i+2 < len(doc.S[slug]); i += 3 {
+				at += doc.S[slug][i]
+				if at > back-1 {
+					break
+				}
+				got[0] += doc.S[slug][i+1]
+				got[1] += doc.S[slug][i+2]
+			}
+			if got != want {
+				t.Errorf("%s, version %d against %d: got %v, want %v", slug, to, to-back, got, want)
+			}
+		}
+	}
+}
+
 func pairState() *State {
 	return build(
-		[]rawUnit{check("flips", "fail", "a"), check("breaks", "pass", "a"), check("goes", "pass", "b")},
-		[]rawUnit{check("flips", "pass", "a"), check("breaks", "pass", "a"), check("new", "fail", "b")},
-		[]rawUnit{check("flips", "fail", "a"), check("breaks", "skipped", "a"), check("new", "pass", "b")},
-		[]rawUnit{check("flips", "pass", "a"), check("breaks", "fail", "a"), check("goes", "fail", "b")},
+		[]rawUnit{check("flips", "fail", "a"), check("breaks", "pass", "a"), check("goes", "pass", "b"), check("both", "fail", "a", "b")},
+		[]rawUnit{check("flips", "pass", "a"), check("breaks", "pass", "a"), check("new", "fail", "b"), check("both", "pass", "a", "b")},
+		[]rawUnit{check("flips", "fail", "a"), check("breaks", "skipped", "a"), check("new", "pass", "b"), check("both", "pass", "a", "b")},
+		[]rawUnit{check("flips", "pass", "a"), check("breaks", "fail", "a"), check("goes", "fail", "b"), check("both", "fail", "a", "b")},
 	)
 }
 
 func TestPairsCountEveryComparison(t *testing.T) {
 	state := pairState()
+	assignSlugs(state)
 	for to := 1; to < len(state.Versions); to++ {
 		checkPairs(t, state, to, pairsUpTo(state.Units, to))
+		checkSvcPairs(t, state, to, svcPairsUpTo(state, to))
 	}
 }
 

@@ -104,22 +104,81 @@ func pairsUpTo(units map[string]*Unit, to int) pairsDoc {
 	return doc
 }
 
+// svcPairKeep is for how many of the latest versions the per-service counts
+// are kept. They are larger, and wanted mostly for recent versions; for an
+// older one the site counts the changes from the checks themselves.
+const svcPairKeep = 300
+
+// svcPairsDoc gives, per service slug, how many of its checks were fixed
+// and how many regressed between one version and each version before it.
+// For each service, S lists the changes of those counts as triples: how
+// many versions further back than the previous triple, then the changes of
+// the fixed and the regressed counts there. A service missing from S, or
+// before its first triple, has neither.
+type svcPairsDoc struct {
+	S map[string][]int `json:"s"`
+}
+
+func svcPairsUpTo(state *State, to int) svcPairsDoc {
+	byService := map[string]map[string]*Unit{}
+	for id, unit := range state.Units {
+		for _, service := range unit.Services {
+			if byService[service] == nil {
+				byService[service] = map[string]*Unit{}
+			}
+			byService[service][id] = unit
+		}
+	}
+	doc := svcPairsDoc{S: map[string][]int{}}
+	for service, units := range byService {
+		slug := state.Slugs[service]
+		if slug == "" {
+			continue
+		}
+		counts := pairsUpTo(units, to)
+		var triples []int
+		last := 0
+		for i := range counts.D[pairFixed] {
+			fixed, regressed := counts.D[pairFixed][i], counts.D[pairRegressed][i]
+			if fixed != 0 || regressed != 0 {
+				triples = append(triples, i-last, fixed, regressed)
+				last = i
+			}
+		}
+		if len(triples) > 0 {
+			doc.S[slug] = triples
+		}
+	}
+	return doc
+}
+
 // Tags come from another repository and name files here.
 var fileSafeTag = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]*$`)
 
-// writePairs writes a file for every version but the first. A file that is
+// writePairs writes the overall counts for every version but the first, and
+// the per-service ones for the latest svcPairKeep versions. A file that is
 // there already is final and left alone, so a release costs one comparison.
 func writePairs(dataDir string, state *State) error {
-	dir := filepath.Join(dataDir, "pairs")
+	if err := writePairFiles(filepath.Join(dataDir, "pairs"), state, 1,
+		func(to int) any { return pairsUpTo(state.Units, to) }); err != nil {
+		return err
+	}
+	return writePairFiles(filepath.Join(dataDir, "svcpairs"), state,
+		max(1, len(state.Versions)-svcPairKeep),
+		func(to int) any { return svcPairsUpTo(state, to) })
+}
+
+func writePairFiles(dir string, state *State, first int, doc func(to int) any) error {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return err
 	}
 	wanted := map[string]bool{}
-	for to, version := range state.Versions {
-		if to == 0 || !fileSafeTag.MatchString(version.Tag) {
+	for to := first; to < len(state.Versions); to++ {
+		tag := state.Versions[to].Tag
+		if !fileSafeTag.MatchString(tag) {
 			continue
 		}
-		name := version.Tag + ".json"
+		name := tag + ".json"
 		wanted[name] = true
 		path := filepath.Join(dir, name)
 		if _, err := os.Stat(path); err == nil {
@@ -127,7 +186,7 @@ func writePairs(dataDir string, state *State) error {
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if _, err := writeJSON(path, pairsUpTo(state.Units, to)); err != nil {
+		if _, err := writeJSON(path, doc(to)); err != nil {
 			return err
 		}
 	}

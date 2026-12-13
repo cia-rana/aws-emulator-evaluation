@@ -19,6 +19,10 @@
 //	data/tail/<slug>.json       what changed since; small, changes with releases
 //	data/history/<n>.json       per-service totals of historyChunk versions each
 //	data/history/b<n>.json      the same for blockSize versions, once complete
+//	data/pairs/<tag>.json       how many checks changed, and how, since each
+//	                            earlier version
+//	data/svcpairs/<tag>.json    the same per service, fixed and regressed only,
+//	                            for the latest versions
 //	data/search/                names of all current checks, for the site search:
 //	                            a word list (dict.json), the checks containing
 //	                            each word (t-<word>.json, b<n>.json), and the
@@ -1654,8 +1658,10 @@ func run() error {
 	}
 	if len(state.Versions) == 0 {
 		// Starting over: these files are otherwise kept as they are.
-		if err := os.RemoveAll(filepath.Join(*dataDir, "pairs")); err != nil {
-			return err
+		for _, name := range []string{"pairs", "svcpairs"} {
+			if err := os.RemoveAll(filepath.Join(*dataDir, name)); err != nil {
+				return err
+			}
 		}
 	}
 
@@ -1701,7 +1707,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs"} {
+	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs"} {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}

@@ -11,6 +11,7 @@
   let to = 0;
   const sort = { key: "rate", dir: "asc" };
   let counts = null; // checks changed, per kind, when counted in advance (App.loadPair)
+  let svcCounts = null; // per service, fixed and regressed (App.loadServicePairs)
   // Check-level results per "from:to" pair: {status: "loading"|"done"|"error", changes: Map}
   const loaded = new Map();
 
@@ -28,6 +29,23 @@
     $("tiles").replaceChildren(...App.summaryTiles([b.p, b.f, b.s], [a.p, a.f, a.s]));
   }
 
+  /** Per service, fixed and regressed: counted in advance, or from the
+      checks once they are loaded; null until then. */
+  function serviceChanges() {
+    if (svcCounts) return svcCounts;
+    const entry = loaded.get(key());
+    if (!entry || entry.status !== "done") return null;
+    const result = new Map();
+    for (const item of entry.changes.values()) {
+      if (item.change !== "fixed" && item.change !== "regressed") continue;
+      for (const slug of item.services) {
+        if (!result.has(slug)) result.set(slug, { fixed: 0, regressed: 0 });
+        result.get(slug)[item.change]++;
+      }
+    }
+    return result;
+  }
+
   function renderServices(services) {
     const target = $("services");
     target.textContent = "";
@@ -37,6 +55,7 @@
     }
     const fromTag = App.versions[from].tag;
     const toTag = App.versions[to].tag;
+    const changes = serviceChanges();
     const rows = services.map((svc) => {
       const a = App.countsAt(svc.t || [], from);
       const b = App.countsAt(svc.t || [], to);
@@ -46,6 +65,8 @@
         slug: svc.slug, name: svc.name, rateA, rateB,
         rate: rateA === null || rateB === null ? null : rateB - rateA,
         p: b[0] - a[0], f: b[1] - a[1],
+        fixed: changes ? (changes.get(svc.slug) || { fixed: 0 }).fixed : null,
+        regressed: changes ? (changes.get(svc.slug) || { regressed: 0 }).regressed : null,
         total: b[0] + b[1] + b[2] - a[0] - a[1] - a[2],
       };
     });
@@ -58,6 +79,13 @@
         { key: "rate", label: App.t("col.delta.rate"), num: true, value: (r) => r.rate,
           cell: (r) => el("span", {}, App.pctShort(r.rateA) + " → " + App.pctShort(r.rateB), el("br"),
             el("span", { class: "muted", text: App.pointsDelta(r.rateA, r.rateB, 1) })) },
+        ...["fixed", "regressed"].map((name) => ({
+          key: name, label: App.t("change." + name), num: true, value: (r) => r[name],
+          // Not counted yet: the checks of the services are loaded on request.
+          cell: (r) => (r[name] === null
+            ? el("span", { class: "muted", title: App.t("diff.notCounted"), text: "–" })
+            : App.num(r[name])),
+        })),
         { key: "p", label: App.t("col.delta.passed"), num: true, value: (r) => r.p,
           cell: (r) => App.signed(r.p) },
         { key: "f", label: App.t("col.delta.failed"), num: true, value: (r) => r.f,
@@ -106,6 +134,7 @@
     }
     if (key() === id) {
       updateChanges(services);
+      if (!svcCounts && entry.status === "done") renderServices(services);
       if (entry.status === "done") {
         App.announce(App.t("diff.changes") + ": " +
           App.t("diff.listCount", { n: App.num(entry.changes.size) }));
@@ -246,8 +275,10 @@
 
   async function setState(nextFrom, nextTo) {
     let nextCounts;
+    let nextSvcCounts;
     try {
-      [nextCounts] = await Promise.all([App.loadPair(nextFrom, nextTo), App.loadHistory(nextFrom, nextTo)]);
+      [nextCounts, nextSvcCounts] = await Promise.all([App.loadPair(nextFrom, nextTo),
+        App.loadServicePairs(nextFrom, nextTo), App.loadHistory(nextFrom, nextTo)]);
     } catch (error) {
       console.error(error);
       App.showError("error.load");
@@ -256,6 +287,7 @@
     from = nextFrom;
     to = nextTo;
     counts = nextCounts;
+    svcCounts = nextSvcCounts;
     App.setParams({ from: App.versions[from].tag, to: App.versions[to].tag });
     App.render();
   }
@@ -263,7 +295,8 @@
   App.start(async () => {
     to = App.versionParam("to", App.latest);
     from = App.versionParam("from", Math.max(0, to - 1));
-    [counts] = await Promise.all([App.loadPair(from, to), App.loadHistory(from, to)]);
+    [counts, svcCounts] = await Promise.all([App.loadPair(from, to),
+      App.loadServicePairs(from, to), App.loadHistory(from, to)]);
     $("from").addEventListener("change", (e) => setState(App.tagIndex.get(e.target.value), to));
     $("to").addEventListener("change", (e) => setState(from, App.tagIndex.get(e.target.value)));
     $("swap").addEventListener("click", () => setState(to, from));

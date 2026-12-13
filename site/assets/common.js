@@ -479,6 +479,47 @@
       added: counts.removed, removed: counts.added, other: counts.other };
   };
 
+  const svcPairJobs = new Map(); // tag -> promise of the file's "s"
+
+  /**
+   * Per service, how many checks were fixed and how many regressed from one
+   * version to another, counted in advance (data/svcpairs/<tag>.json, see
+   * cmd/ingest/pairs.go): a Map of slug -> {fixed, regressed}, where a
+   * service missing has neither. null when there are no such counts, as for
+   * older versions; the page then counts from the checks themselves.
+   */
+  App.loadServicePairs = async function (from, to) {
+    if (from === to) return null;
+    const tag = App.versions[Math.max(from, to)].tag;
+    if (!svcPairJobs.has(tag)) {
+      const job = getJSON("data/svcpairs/" + encodeURIComponent(tag) + ".json").then((doc) => doc.s);
+      job.catch(() => svcPairJobs.delete(tag));
+      svcPairJobs.set(tag, job);
+    }
+    let services;
+    try {
+      services = await svcPairJobs.get(tag);
+    } catch (error) {
+      return null; // not kept for this version
+    }
+    const back = Math.abs(to - from) - 1;
+    const result = new Map();
+    for (const [slug, triples] of Object.entries(services || {})) {
+      let at = 0;
+      let fixed = 0;
+      let regressed = 0;
+      for (let i = 0; i + 2 < triples.length; i += 3) {
+        at += triples[i];
+        if (at > back) break;
+        fixed += triples[i + 1];
+        regressed += triples[i + 2];
+      }
+      if (fixed === 0 && regressed === 0) continue;
+      result.set(slug, from < to ? { fixed, regressed } : { fixed: regressed, regressed: fixed });
+    }
+    return result;
+  };
+
   App.hasHistory = (idx) => historyReady.has(Math.floor(idx / App.historyChunk));
 
   /** [passed, failed, skipped] of a service at a version. */

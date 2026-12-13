@@ -192,6 +192,7 @@ window.I18N = {
     "col.delta.passed": "Passed",
     "col.delta.failed": "Failed",
     "col.delta.total": "Total",
+    "diff.notCounted": "Not counted yet: load the changed checks below",
     "col.details": "Details",
     "diff.listCount": "{n} checks",
     "points": "pts"
@@ -388,6 +389,7 @@ window.I18N = {
     "col.delta.passed": "成功",
     "col.delta.failed": "失敗",
     "col.delta.total": "合計",
+    "diff.notCounted": "未集計です。下の「変化したチェック」を読み込むと表示されます",
     "col.details": "詳細",
     "diff.listCount": "{n} 件",
     "points": "ポイント"

@@ -194,7 +194,7 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 	eq(t, names, []string{"base/dynamodb.json", "base/s3.json", "card.png", "details/dynamodb.json", "details/s3.json",
 		"history/0.json", "index.json", "pairs/v2.json", "pairs/v3.json",
 		"services/dynamodb.json", "services/s3.json", "steps/dynamodb.json", "steps/s3.json",
-		"summary.json", "tail/dynamodb.json", "tail/s3.json", "versions.json"})
+		"summary.json", "svcpairs/v2.json", "svcpairs/v3.json", "tail/dynamodb.json", "tail/s3.json", "versions.json"})
 
 	// index.json carries the totals of the latest version.
 	var index indexDoc
