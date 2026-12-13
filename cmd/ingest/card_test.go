@@ -2,7 +2,10 @@ package main
 
 import (
 	"bytes"
+	"image"
+	"image/color"
 	"image/png"
+	"slices"
 	"testing"
 )
 
@@ -26,6 +29,19 @@ func TestCardIsAPictureOfTheRightSize(t *testing.T) {
 	}
 	if got := img.At(ringX, ringY); got != cardBg {
 		t.Fatalf("centre of the ring: %v", got)
+	}
+	// It is stored with few colours, which keeps it small; the colours of
+	// the pages are among them as they are.
+	if _, ok := img.(*image.Paletted); !ok {
+		t.Fatalf("stored as %T", img)
+	}
+	if len(data) > 25000 {
+		t.Fatalf("%d bytes", len(data))
+	}
+	for _, c := range []color.RGBA{cardBg, cardText, cardMuted, cardPass, cardFail, cardSkip, cardHatch} {
+		if !slices.Contains(cardPalette(), color.Color(c)) {
+			t.Fatalf("%v is not in the palette", c)
+		}
 	}
 	// The same input gives the same bytes, so an unchanged release changes nothing.
 	again, _ := cardPNG(v, 363)

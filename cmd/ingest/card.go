@@ -160,12 +160,40 @@ func cardWith(v versionOut, services int, bold, regular []byte) ([]byte, error) 
 	}
 	ring(img, ringX, ringY, ringOuter, ringInner, arcs)
 
+	// Stored with the few colours it is drawn in, a third of the size of
+	// full colour and not to be told apart from it.
+	small := image.NewPaletted(img.Bounds(), cardPalette())
+	draw.Draw(small, small.Bounds(), img, image.Point{}, draw.Src)
 	var buf bytes.Buffer
 	enc := png.Encoder{CompressionLevel: png.BestCompression}
-	if err := enc.Encode(&buf, img); err != nil {
+	if err := enc.Encode(&buf, small); err != nil {
 		return nil, err
 	}
 	return buf.Bytes(), nil
+}
+
+// cardSteps is how many shades the smoothed edges get between a colour and
+// what is next to it; more cost size and are not seen.
+const cardSteps = 8
+
+// cardPalette holds the card's colours and, for its smoothed edges, the
+// shades between each of them and the background, and between the failed
+// colour and its stripes.
+func cardPalette() color.Palette {
+	pal := color.Palette{cardBg}
+	shades := func(a, b color.RGBA) {
+		mix := func(x, y uint8, k int) uint8 {
+			return uint8((int(x)*(cardSteps-k) + int(y)*k + cardSteps/2) / cardSteps)
+		}
+		for k := 1; k <= cardSteps; k++ {
+			pal = append(pal, color.RGBA{mix(a.R, b.R, k), mix(a.G, b.G, k), mix(a.B, b.B, k), 0xff})
+		}
+	}
+	for _, c := range []color.RGBA{cardText, cardMuted, cardPass, cardFail, cardSkip, cardHatch} {
+		shades(cardBg, c)
+	}
+	shades(cardFail, cardHatch)
+	return pal
 }
 
 // cardRate gives the pass rate in thousandths of a percent, as the pages
