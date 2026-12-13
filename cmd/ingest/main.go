@@ -1039,6 +1039,12 @@ func saveState(state *State, dataDir string, now time.Time) error {
 			P: last[1], F: last[2], S: last[3],
 		})
 	}
+	// Folders that earlier versions of this command wrote.
+	for _, dir := range []string{"issues"} {
+		if err := os.RemoveAll(filepath.Join(dataDir, dir)); err != nil {
+			return err
+		}
+	}
 	for _, dir := range []string{"services", "base", "tail", "details", "steps"} {
 		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
 			return err
@@ -1730,6 +1736,10 @@ func run() error {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}
+	}
+	// A folder that an earlier version of this command wrote is removed now.
+	if _, err := os.Stat(filepath.Join(*dataDir, "issues")); err == nil && len(state.Versions) > 0 {
+		changed = true
 	}
 	// The checks link to their files in the evaluation suite. The manifest is
 	// read again when the suite has moved on, or when new checks came in.

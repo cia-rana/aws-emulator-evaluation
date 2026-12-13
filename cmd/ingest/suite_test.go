@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -40,12 +41,19 @@ func TestReadManifest(t *testing.T) {
 
 func TestSuitePathsAreStoredAndKept(t *testing.T) {
 	dir := t.TempDir()
+	// A folder an earlier version wrote goes.
+	if err := os.MkdirAll(filepath.Join(dir, "issues"), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	state := build([]rawUnit{check("dynamodb.a", "pass", ddb), check("gone", "fail", ddb, s3)})
 	applySuite(state, testSuite, map[string]string{"dynamodb.a": "behavioral/dynamodb/check_a.py"})
 	if err := saveState(state, dir, time.Now()); err != nil {
 		t.Fatal(err)
 	}
 
+	if _, err := os.Stat(filepath.Join(dir, "issues")); !os.IsNotExist(err) {
+		t.Errorf("the issues folder was kept: %v", err)
+	}
 	var index indexDoc
 	if err := readJSON(filepath.Join(dir, "index.json"), &index); err != nil {
 		t.Fatal(err)
