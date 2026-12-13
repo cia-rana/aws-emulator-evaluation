@@ -136,6 +136,26 @@
     }
   }
 
+  // On a narrow screen, the links, the search box and the settings sit
+  // behind the menu button (see style.css). Escape closes them again.
+  function initMenu() {
+    const button = document.getElementById("menu-toggle");
+    const header = document.querySelector(".site-header");
+    if (!button || !header) return;
+    const setOpen = (open) => {
+      header.classList.toggle("menu-open", open);
+      button.setAttribute("aria-expanded", String(open));
+    };
+    button.addEventListener("click", () => setOpen(button.getAttribute("aria-expanded") !== "true"));
+    header.addEventListener("keydown", (event) => {
+      // Escape first closes what is open inside, such as search suggestions.
+      if (event.key !== "Escape" || event.defaultPrevented) return;
+      if (!header.classList.contains("menu-open") || button.offsetParent === null) return;
+      setOpen(false);
+      button.focus();
+    });
+  }
+
   // ---------------------------------------------------------------- DOM
 
   App.el = function (tag, attrs, ...children) {
@@ -1350,6 +1370,7 @@
 
   App.start = async function (init) {
     initPreferences();
+    initMenu();
     App.onRender(() => {
       const footer = document.getElementById("generated");
       if (footer && footer.dataset.date) {

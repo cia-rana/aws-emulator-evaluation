@@ -38,32 +38,40 @@
   <header class="site-header">
     <div class="wrap header-row">
       <a class="brand" href="./" data-i18n="site.title">AWS Emulator Evaluation</a>
-      <nav aria-label="Main" data-i18n-aria-label="nav.main">
-        <ul>
-          <li><a href="./" aria-current="page" data-i18n="nav.overview">Overview</a></li>
-          <li><a href="diff.html" data-i18n="nav.compare">Compare versions</a></li>
-        </ul>
-      </nav>
-      <form class="site-search" role="search" action="search.html" method="get">
-        <label class="sr-only" for="site-search" data-i18n="search.label">Search checks</label>
-        <input id="site-search" name="q" type="search" autocomplete="off" required minlength="2"
-          data-i18n-placeholder="search.placeholder" placeholder="Search checks">
-        <button type="submit" data-i18n="search.submit">Search</button>
-      </form>
-      <div class="prefs">
-        <label><span data-i18n="pref.lang">Language</span>
-          <select id="lang">
-            <option value="en" lang="en">English</option>
-            <option value="ja" lang="ja">日本語</option>
-          </select>
-        </label>
-        <label><span data-i18n="pref.theme">Theme</span>
-          <select id="theme">
-            <option value="auto" data-i18n="theme.auto">Auto</option>
-            <option value="light" data-i18n="theme.light">Light</option>
-            <option value="dark" data-i18n="theme.dark">Dark</option>
-          </select>
-        </label>
+      <button id="menu-toggle" class="icon-button menu-toggle" type="button" aria-expanded="false"
+        aria-controls="header-menu" data-i18n-aria-label="nav.menu" data-i18n-title="nav.menu"
+        aria-label="Menu" title="Menu">
+        <svg class="icon-open" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M3 5h14M3 10h14M3 15h14" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+        <svg class="icon-close" viewBox="0 0 20 20" width="20" height="20" aria-hidden="true" focusable="false"><path d="M5 5l10 10M15 5L5 15" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none"/></svg>
+      </button>
+      <div id="header-menu" class="header-menu">
+        <nav aria-label="Main" data-i18n-aria-label="nav.main">
+          <ul>
+            <li><a href="./" aria-current="page" data-i18n="nav.overview">Overview</a></li>
+            <li><a href="diff.html" data-i18n="nav.compare">Compare versions</a></li>
+          </ul>
+        </nav>
+        <form class="site-search" role="search" action="search.html" method="get">
+          <label class="sr-only" for="site-search" data-i18n="search.label">Search checks</label>
+          <input id="site-search" name="q" type="search" autocomplete="off" required minlength="2"
+            data-i18n-placeholder="search.placeholder" placeholder="Search checks">
+          <button type="submit" data-i18n="search.submit">Search</button>
+        </form>
+        <div class="prefs">
+          <label><span data-i18n="pref.lang">Language</span>
+            <select id="lang">
+              <option value="en" lang="en">English</option>
+              <option value="ja" lang="ja">日本語</option>
+            </select>
+          </label>
+          <label><span data-i18n="pref.theme">Theme</span>
+            <select id="theme">
+              <option value="auto" data-i18n="theme.auto">Auto</option>
+              <option value="light" data-i18n="theme.light">Light</option>
+              <option value="dark" data-i18n="theme.dark">Dark</option>
+            </select>
+          </label>
+        </div>
       </div>
     </div>
   </header>

@@ -22,6 +22,9 @@
   // Until the data is there, the sections are left out (see style.css), so
   // that they appear once, in place, instead of pushing each other around.
   root.classList.add("booting");
+  // On a narrow screen the header's links and settings fold behind a menu
+  // button, which needs the scripts; without them, they stay in view.
+  root.classList.add("has-menu");
   // A service page compares with the version before unless told not to; its
   // skeleton is the comparison's, and this one the plain view's.
   if (params.get("base") === "none") root.classList.add("no-base");

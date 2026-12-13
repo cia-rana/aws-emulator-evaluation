@@ -217,6 +217,7 @@
     // Arrow keys walk the results; Escape returns to the box and closes them.
     form.addEventListener("keydown", (event) => {
       if (event.key === "Escape" && !panel.hidden) {
+        event.preventDefault();
         close();
         input.focus();
         return;
