@@ -126,4 +126,3 @@ func TestOptimizerFailureIsAnError(t *testing.T) {
 		t.Error(err)
 	}
 }
-
