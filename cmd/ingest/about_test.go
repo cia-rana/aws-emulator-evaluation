@@ -113,7 +113,8 @@ func TestAboutIsStoredAndKept(t *testing.T) {
 	dir := t.TempDir()
 	state := build([]rawUnit{check("dynamodb.a", "pass", ddb), check("b", "fail", ddb, s3), check("gone", "fail", ddb)})
 	applySuite(state, testSuite, map[string]string{
-		"dynamodb.a": "behavioral/dynamodb/check_a.py", "b": "wire/dynamodb/b.json"})
+		"dynamodb.a": "behavioral/dynamodb/check_a.py", "b": "wire/dynamodb/b.json"},
+		map[string][]string{"b": {"s3:PutObject", "dynamodb:PutItem"}, "dynamodb.a": {"dynamodb:PutItem"}})
 	applyAbout(state, map[string]*About{"b": {Text: "B does it.", Steps: []string{"tPutItem"}}})
 	if needsAbout(state) {
 		t.Error("a check whose file says nothing is read again")
@@ -125,12 +126,23 @@ func TestAboutIsStoredAndKept(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	var about map[string]aboutOut
+	var about aboutDoc
 	if err := readJSON(filepath.Join(dir, "about", "s3.json"), &about); err != nil {
 		t.Fatal(err)
 	}
-	if want := map[string]aboutOut{"b": {X: "B does it.", S: []string{"tPutItem"}}}; !reflect.DeepEqual(about, want) {
-		t.Errorf("s3's scenarios: got %v, want %v", about, want)
+	text := "B does it."
+	want := aboutDoc{Ops: []string{"dynamodb:PutItem", "s3:PutObject"},
+		C: map[string]aboutOut{"b": {X: &text, S: []string{"tPutItem"}, O: []int{0, 1}}}}
+	if !reflect.DeepEqual(about, want) {
+		t.Errorf("s3's scenarios: got %+v, want %+v", about, want)
+	}
+	// In dynamodb's file, the operations are numbered by its own list.
+	var ddbAbout aboutDoc
+	if err := readJSON(filepath.Join(dir, "about", "dynamodb.json"), &ddbAbout); err != nil {
+		t.Fatal(err)
+	}
+	if got := ddbAbout.C["dynamodb.a"]; got.X == nil || *got.X != "" || !reflect.DeepEqual(got.O, []int{0}) {
+		t.Errorf("dynamodb.a: got %+v", got)
 	}
 	var index indexDoc
 	if err := readJSON(filepath.Join(dir, "index.json"), &index); err != nil {
@@ -148,6 +160,9 @@ func TestAboutIsStoredAndKept(t *testing.T) {
 	}
 	if got := loaded.Units["b"].About; got == nil || got.Text != "B does it." || !reflect.DeepEqual(got.Steps, []string{"tPutItem"}) {
 		t.Errorf("read back %+v", got)
+	}
+	if got := loaded.Units["b"].Ops; !reflect.DeepEqual(got, []string{"dynamodb:PutItem", "s3:PutObject"}) {
+		t.Errorf("read back operations %v", got)
 	}
 	if loaded.Units["dynamodb.a"].About == nil || needsAbout(loaded) {
 		t.Error("the empty scenario was not kept, so the suite would be read again")

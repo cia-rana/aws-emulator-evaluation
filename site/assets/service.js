@@ -8,17 +8,16 @@
   let slug = "";
   let summary = null; // the service's entry in index.json
   let data = null; // the checks of the service (App.loadService)
-  let about = null; // what the suite says each check does (App.loadAbout), once loaded
+  // What the suite says each check does, and the operations it calls
+  // (App.loadAbout), once loaded.
+  let about = null;
   let idx = 0;
   // The version compared with: the one chosen, or else the one before idx.
   // chosenBase is undefined while nothing is chosen, and null for "none".
   let chosenBase;
   let base = null;
   let announceTimer = null;
-  const opsSort = { key: "failed", dir: "desc" };
-  let opsOpen = false; // opened by the reader, or by a link to an operation
-  let op = ""; // operation whose steps are listed
-  let opShow = "f"; // which of its steps: f(ailed), p(assed), a(ll)
+  let op = ""; // the operation the checks are filtered by, as "<service>:<name>"
   // Filter values are remembered separately for the plain and the comparison view.
   const modeValue = { plain: "all", diff: "all" };
 
@@ -122,180 +121,10 @@
     });
   }
 
-  // A step's phase (setup, task or teardown), in the page's language, with
-  // what parts it from the text before it: a space, or Japanese brackets.
   // What did not match in a step (status, body, ...), in the page's language.
   function mismatchText(code) {
     const key = "mismatch." + code;
     return App.t(key) === key ? code : App.t(key);
-  }
-
-  function phaseText(phase) {
-    const key = "phase." + phase;
-    return App.t("step.phase", { phase: App.t(key) === key ? phase : App.t(key) });
-  }
-
-  // Operations and failure details live in a separate file that is fetched on first use.
-  function renderOps() {
-    const target = $("ops");
-    target.textContent = "";
-    const body = el("div", {});
-    const details = el("details", {}, el("summary", { text: App.t("ops.show") }), body);
-    const fill = async () => {
-      if (!details.open || body.childNodes.length) return;
-      body.append(el("p", { class: "muted", text: App.t("loading") }));
-      try {
-        const extra = await App.loadDetails(slug);
-        body.textContent = "";
-        const panel = el("div", { id: "op-steps" });
-        const showOp = (name, show, move) => {
-          op = name;
-          opShow = show;
-          App.setParams({ op: name || null, opshow: !name || show === "f" ? null : show });
-          renderOpSteps(panel, extra, showOp);
-          if (move && name) {
-            const heading = panel.querySelector("h3");
-            heading.scrollIntoView({ block: "start" });
-            heading.focus({ preventScroll: true });
-          }
-        };
-        body.append(opsTable(extra.ops, showOp), panel);
-        renderOpSteps(panel, extra, showOp);
-      } catch (error) {
-        console.error(error);
-        body.textContent = "";
-        body.append(el("p", { class: "notice", role: "alert", text: App.t("error.load") }));
-      }
-    };
-    details.addEventListener("toggle", fill);
-    details.open = opsOpen;
-    details.addEventListener("toggle", () => { opsOpen = details.open; });
-    target.append(
-      details);
-    App.hint($("ops-hint"), App.t("ops.steps") + " " + App.t("ops.note", { tag: App.versions[App.latest].tag }),
-      App.t("help.numbers"));
-    fill();
-  }
-
-  // Where an operation is called: the checks whose steps call it, with the
-  // numbers of the passing and failing steps. Only checks of this service
-  // alone are listed, as in the table's counts.
-  const OP_PAGE = 50;
-
-  function renderOpSteps(panel, extra, showOp) {
-    panel.textContent = "";
-    if (!op) return;
-    const mine = op;
-    const status = el("p", { class: "muted", text: App.t("loading") });
-    const list = el("ul", { class: "change-list" });
-    const more = el("button", { type: "button", class: "more", hidden: true });
-    const select = el("select", { id: "op-show" },
-      ["f", "p", "a"].map((value) => el("option", { value, text: App.t("ops.steps.show." + value) })));
-    select.value = opShow;
-    select.addEventListener("change", () => {
-      opShow = select.value;
-      App.setParams({ opshow: opShow === "f" ? null : opShow });
-      renderOpSteps(panel, extra, showOp);
-      document.getElementById("op-show").focus();
-    });
-    panel.append(el("section", { class: "detail", "aria-labelledby": "h-op-steps" },
-      el("h3", { id: "h-op-steps", tabindex: "-1" }, App.t("ops.steps.h") + " ", el("code", { text: op })),
-      el("div", { class: "controls" },
-        el("label", { class: "field" }, el("span", { text: App.t("ops.steps.show") }), select),
-        el("button", { type: "button", text: App.t("ops.steps.close"), onclick: () => showOp("", "f", false) })),
-      status, list, more));
-
-    App.loadSteps(slug).then((doc) => {
-      if (op !== mine || !panel.contains(list)) return;
-      const rows = ((doc.ops && doc.ops[op]) || []).filter(([, , pass, fail]) =>
-        opShow === "a" || (opShow === "p" ? pass.length > 0 : fail.length > 0));
-      const count = (i) => rows.reduce((sum, row) => sum + row[i].length, 0);
-      status.textContent = rows.length === 0 ? App.t("ops.steps.none")
-        : App.t("ops.steps.count." + opShow, {
-          checks: App.num(rows.length), pass: App.num(count(2)), fail: App.num(count(3)),
-        });
-      let shown = 0;
-      const append = () => {
-        const end = Math.min(rows.length, shown + OP_PAGE);
-        for (; shown < end; shown++) list.append(opStepItem(rows[shown], extra));
-        const left = rows.length - shown;
-        more.hidden = left === 0;
-        more.textContent = App.t("units.more", { n: App.num(Math.min(left, OP_PAGE)) });
-      };
-      more.onclick = append;
-      append();
-    }).catch((error) => {
-      console.error(error);
-      status.textContent = App.t("error.load");
-      status.setAttribute("role", "alert");
-    });
-  }
-
-  function opStepItem([id, total, pass, fail], extra) {
-    const d = extra.d[id];
-    const unit = data.units.find((u) => u.id === id);
-    const url = unit ? App.suiteUrl(unit) : null;
-    const name = el("code", { class: "check-id", text: id });
-    const item = el("li", {},
-      url ? el("a", { href: url }, name) : name, " ",
-      el("button", { type: "button", class: "link-button", text: App.t("ops.steps.inList"),
-        onclick: () => {
-          $("query").value = id;
-          $("units-details").open = true;
-          renderUnits(true);
-          $("h-units").scrollIntoView({ block: "start" });
-        } }));
-    const lines = el("ul", { class: "steps" });
-    if (opShow !== "f" && pass.length) {
-      lines.append(el("li", { text: "✓ " + App.t("ops.steps.passed", { steps: pass.join(", "), total }) }));
-    }
-    if (opShow !== "p") {
-      for (const n of fail) {
-        // Details keep the first steps of a check only; later ones lack the reason.
-        const step = d && d.steps ? d.steps[n - 1] : null;
-        lines.append(el("li", { class: "step-bad", text: "✕ " + App.t("ops.steps.failed", { i: n, total }) +
-          (step ? phaseText(step[0]) + " — " + App.t("step." + step[2]) + (step[3] ? ": " + mismatchText(step[3]) : "") : "") }));
-      }
-    }
-    item.append(lines);
-    if (d && opShow !== "p" && fail.length) {
-      item.append(el("details", {}, el("summary", { text: App.t("detail.summary") }), failureDetail(d)));
-    }
-    return item;
-  }
-
-  function opsTable(ops, showOp) {
-    if (!ops || ops.length === 0) return el("p", { class: "muted", text: App.t("ops.none") });
-    const rows = ops.map(([name, passed, failed]) => ({ name, passed, failed }));
-    const stepsLink = (name, show, content, label) => el("a", {
-      href: App.href("service.html", { s: slug, op: name, opshow: show === "f" ? null : show }),
-      "aria-label": label,
-      onclick: (event) => {
-        event.preventDefault();
-        showOp(name, show, true);
-      },
-    }, content);
-    const failing = rows.filter((r) => r.failed > 0).length;
-    const table = App.table({
-      caption: App.t("ops.caption"),
-      rowHeader: "name",
-      state: opsSort,
-      rows,
-      columns: [
-        { key: "name", label: App.t("col.operation"), value: (r) => r.name,
-          cell: (r) => stepsLink(r.name, "a", el("code", { class: "check-id", text: r.name }),
-            App.t("ops.steps.link.a", { op: r.name })) },
-        { key: "passed", label: App.t("col.stepsPassed"), num: true, value: (r) => r.passed,
-          cell: (r) => (r.passed === 0 ? App.num(r.passed) : stepsLink(r.name, "p", App.num(r.passed),
-            App.t("ops.steps.link.p", { n: App.num(r.passed), op: r.name }))) },
-        { key: "failed", label: App.t("col.stepsFailed"), num: true, value: (r) => r.failed,
-          cell: (r) => (r.failed === 0 ? App.num(r.failed) : stepsLink(r.name, "f", App.num(r.failed),
-            App.t("ops.steps.link.f", { n: App.num(r.failed), op: r.name }))) },
-      ],
-    });
-    return el("div", {},
-      el("p", { text: App.t("ops.summary", { n: App.num(rows.length), failing: App.num(failing) }) }),
-      table);
   }
 
   function failureDetail(d) {
@@ -315,18 +144,7 @@
     }
     if (d.exp !== undefined) add("detail.expected", json(d.exp));
     if (d.act !== undefined) add("detail.actual", json(d.act));
-    const box = el("div", { class: "detail" }, el("dl", {}, rows));
-    if (d.steps && d.steps.length) {
-      box.append(
-        el("h4", { class: "muted", style: "margin:.6rem 0 0;font-size:inherit", text: App.t("detail.steps") }),
-        el("ol", { class: "steps" }, d.steps.map(([phase, op, outcome, mismatch]) =>
-          el("li", { class: outcome === "p" ? null : "step-bad" },
-            el("code", { text: op }),
-            el("span", { class: "muted", text: phaseText(phase) }), " — ",
-            (outcome === "p" ? "✓ " : "✕ ") + App.t("step." + outcome) + (mismatch ? ": " + mismatchText(mismatch) : ""))))
-      );
-    }
-    return box;
+    return el("div", { class: "detail" }, el("dl", {}, rows));
   }
 
   function relatedLinks(unit, tag) {
@@ -351,29 +169,97 @@
     return node;
   }
 
-  // A wire check's steps in order: the phase and the operation of each.
-  function stepOutline(steps) {
-    const PHASES = { s: "phase.setup", t: "phase.task", d: "phase.teardown", o: "phase.other" };
-    return el("details", { class: "about-steps" },
-      el("summary", { text: App.t("about.steps", { n: App.num(steps.length) }) }),
-      el("ol", { class: "steps" }, steps.map((step) => el("li", {},
-        el("span", { class: "muted", text: App.t(PHASES[step[0]] || "phase.other") }), " ",
-        el("code", { text: step.slice(1) })))));
+  const PHASES = { s: "setup", t: "task", d: "teardown", o: "other" };
+
+  function phaseName(phase) {
+    const key = "phase." + phase;
+    return App.t(key) === key ? phase : App.t(key);
+  }
+
+  // One step: whether it passed, its phase and operation, and, when it did
+  // not pass, why. outcome is undefined when the result is not known.
+  function stepItem(phase, operation, outcome, mismatch) {
+    const bad = outcome !== undefined && outcome !== "p";
+    const item = el("li", { class: bad ? "step-bad" : null });
+    if (outcome !== undefined) {
+      item.append(el("span", { class: "step-mark", "aria-hidden": "true", text: bad ? "✕" : "✓" }),
+        el("span", { class: "sr-only", text: App.t("step." + outcome) + ": " }));
+    }
+    item.append(el("span", { class: "muted", text: phaseName(phase) }), " ", el("code", { text: operation }));
+    if (bad) {
+      item.append(" — " + App.t("step." + outcome) + (mismatch ? ": " + mismatchText(mismatch) : ""));
+    }
+    return item;
+  }
+
+  // A wire check's steps in order, with how each went when that is known:
+  // all passed when the check did, and from the failure details of the latest
+  // version when it failed.
+  function stepOutline(unit, steps, state) {
+    const summary = el("summary", { text: App.t("about.steps", { n: App.num(steps.length) }) });
+    const list = el("ol", { class: "steps" });
+    const note = el("p", { class: "muted" });
+    const plain = (known) => {
+      list.textContent = "";
+      steps.forEach((step, n) => {
+        if (n < known) return;
+        list.append(stepItem(PHASES[step[0]] || "other", step.slice(1), state === "p" ? "p" : undefined));
+      });
+    };
+    const box = el("details", { class: "about-steps" }, summary, list, note);
+    note.hidden = true;
+    plain(0);
+    if (state !== "f") return box;
+    if (idx !== App.latest) {
+      note.textContent = App.t("about.stepsLatest");
+      note.hidden = false;
+      return box;
+    }
+    box.addEventListener("toggle", async () => {
+      if (!box.open || box.dataset.filled) return;
+      box.dataset.filled = "1";
+      try {
+        const d = (await App.loadDetails(slug)).d[unit.id];
+        if (!d || !d.steps || !d.steps.length) return;
+        // The details hold the steps as they ran; a long check keeps its first ones.
+        list.textContent = "";
+        for (const [phase, operation, outcome, mismatch] of d.steps) {
+          list.append(stepItem(phase, operation, outcome, mismatch));
+        }
+        const total = d.ts || d.steps.length;
+        if (total > d.steps.length) {
+          steps.slice(d.steps.length).forEach((step) =>
+            list.append(stepItem(PHASES[step[0]] || "other", step.slice(1), undefined)));
+          note.textContent = App.t("about.stepsCut", { n: App.num(d.steps.length) });
+          note.hidden = false;
+        }
+        const failed = d.steps.filter((step) => step[2] !== "p").length;
+        summary.textContent = App.t("about.stepsFailed", { n: App.num(total), fail: App.num(failed) });
+      } catch (error) {
+        console.error(error);
+        note.textContent = App.t("error.load");
+        note.hidden = false;
+      }
+    });
+    return box;
   }
 
   // The scenario goes into the check's cell once the file is in.
   function fillAbout(holder) {
-    const entry = about && about[holder.dataset.id];
+    const entry = about && about.c && about.c[holder.dataset.id];
     if (!entry || holder.childNodes.length) return;
     if (entry.x) holder.append(scenario(entry.x));
-    if (entry.s && entry.s.length) holder.append(stepOutline(entry.s));
+    if (entry.s && entry.s.length) {
+      const unit = data.units.find((u) => u.id === holder.dataset.id);
+      holder.append(stepOutline(unit, entry.s, holder.dataset.state));
+    }
   }
 
   function checkCell(unit, state) {
     // The name leads to the check's test in the evaluation suite.
     const name = el("code", { class: "check-id", text: unit.id });
     const url = App.suiteUrl(unit);
-    const holder = el("div", { class: "about-holder", "data-id": unit.id });
+    const holder = el("div", { class: "about-holder", "data-id": unit.id, "data-state": state });
     fillAbout(holder);
     const cell = [url ? el("a", { href: url }, name) : name, holder];
     // Details exist for the latest version only, and only for checks that did not pass.
@@ -405,6 +291,7 @@
     const mode = $("mode").value;
     const kind = $("kind").value;
     const query = $("query").value.trim().toLowerCase();
+    const opIndex = op && about ? about.ops.indexOf(op) : -1;
 
     const all = [];
     for (const unit of data.units) {
@@ -417,6 +304,7 @@
     }
     const rows = all.filter((row) => {
       if (kind !== "all" && row.unit.k !== kind) return false;
+      if (opIndex >= 0 && !callsOp(row.unit.id, opIndex)) return false;
       if (query && !row.unit.id.toLowerCase().includes(query)) return false;
       if (diff) {
         if (mode === "all") return true;
@@ -488,6 +376,52 @@
     target.append(more, App.scrollable(table, caption));
   }
 
+  function callsOp(id, n) {
+    const entry = about.c[id];
+    return !!(entry && entry.o && entry.o.includes(n));
+  }
+
+  // The operations the checks call, this service's first, each with how many
+  // of the checks calling it fail in the version shown.
+  function renderOpFilter() {
+    const select = $("op");
+    select.textContent = "";
+    select.append(el("option", { value: "", text: App.t("units.op.all") }));
+    if (!about || !about.ops || about.ops.length === 0) {
+      select.disabled = !about;
+      select.value = "";
+      return;
+    }
+    select.disabled = false;
+    const counts = about.ops.map(() => ({ n: 0, fail: 0 }));
+    for (const unit of data.units) {
+      const entry = about.c[unit.id];
+      if (!entry || !entry.o) continue;
+      const point = App.pointAt(unit.t, idx);
+      const now = point ? point[1] : "-";
+      if (now === "-") continue;
+      for (const n of entry.o) {
+        counts[n].n++;
+        if (now === "f") counts[n].fail++;
+      }
+    }
+    const own = [];
+    const other = [];
+    about.ops.forEach((name, n) => {
+      if (counts[n].n === 0) return;
+      const [service, operation] = name.split(":");
+      const mine = service === slug;
+      const text = App.t("units.op.option", { op: mine ? operation : name,
+        n: App.num(counts[n].n), fail: App.num(counts[n].fail) });
+      (mine ? own : other).push(el("option", { value: name, text }));
+    });
+    if (own.length) select.append(el("optgroup", { label: App.t("units.op.own") }, own));
+    if (other.length) select.append(el("optgroup", { label: App.t("units.op.other") }, other));
+    select.value = op;
+    // An operation no check calls in this version is not offered.
+    if (select.value !== op) select.value = "";
+  }
+
   function renderFilters() {
     const diff = base !== null;
     $("mode-label").textContent = App.t(diff ? "units.which" : "units.status");
@@ -542,18 +476,24 @@
     data = await App.loadService(slug);
     // The scenarios are not needed to draw the page, so they follow it.
     App.loadAbout(slug).then((doc) => {
-      about = doc || {};
-      document.querySelectorAll("#units .about-holder").forEach(fillAbout);
-    }, (error) => console.error(error));
+      about = doc && doc.c ? doc : { ops: [], c: {} };
+      renderOpFilter();
+      if (op) renderUnits(false);
+      else document.querySelectorAll("#units .about-holder").forEach(fillAbout);
+    }, (error) => {
+      console.error(error);
+      about = { ops: [], c: {} };
+      renderOpFilter();
+    });
     // The service's own history is computed from its checks, so this page
     // never needs the site-wide history file.
     summary = Object.assign({}, summary, { t: App.timelineOf(data.units) });
 
     // A search result links here with the name of the check to show.
     op = App.params.get("op") || "";
-    opShow = ["p", "a"].includes(App.params.get("opshow")) ? App.params.get("opshow") : "f";
+    // An operation of this service may be named without the service.
+    if (op && !op.includes(":")) op = slug + ":" + op;
     $("query").value = App.params.get("q") || "";
-    opsOpen = op !== "";
     $("version").addEventListener("change", (e) => setState({ idx: App.tagIndex.get(e.target.value) }));
     $("base").addEventListener("change", (e) =>
       setState({ base: e.target.value === "" ? null : App.tagIndex.get(e.target.value) }));
@@ -565,13 +505,18 @@
       renderUnits(true);
     });
     $("kind").addEventListener("change", () => renderUnits(true));
+    $("op").addEventListener("change", (e) => {
+      op = e.target.value;
+      App.setParams({ op: op || null });
+      renderUnits(true);
+    });
     $("query").addEventListener("input", () => renderUnits(true));
 
     App.onRender(() => {
       renderHead();
       renderTrend();
-      renderOps();
       renderFilters();
+      renderOpFilter();
       renderUnits(false);
     });
   });

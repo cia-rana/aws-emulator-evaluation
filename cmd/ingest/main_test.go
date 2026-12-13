@@ -100,17 +100,12 @@ func TestTotalsAndChanges(t *testing.T) {
 	eq(t, timelines[s3], [][4]int{{0, 2, 0, 0}, {1, 1, 1, 1}, {2, 2, 0, 1}})
 }
 
-func TestDetailAndOperationsFollowLatest(t *testing.T) {
+func TestDetailFollowsLatest(t *testing.T) {
 	state := build(v1, v2)
 	detail := state.Units["w"].Detail
 	eq(t, detail.Mismatch, "status")
 	eq(t, string(detail.Expected), `{"status":200}`)
 	eq(t, detail.Steps[1], []string{"task", "PutObject", "m", "status"})
-	eq(t, state.Ops[s3], []OpCount{{"CreateBucket", 1, 0}, {"PutObject", 0, 1}})
-	eq(t, state.Steps[s3], map[string][]StepRow{
-		"CreateBucket": {{Unit: "w", Total: 2, Pass: []int{1}}},
-		"PutObject":    {{Unit: "w", Total: 2, Fail: []int{2}}},
-	})
 	if state.Units["b"].Detail != nil {
 		t.Fatal("a passing check must not keep a failure detail")
 	}
@@ -119,8 +114,6 @@ func TestDetailAndOperationsFollowLatest(t *testing.T) {
 	if state.Units["w"].Detail != nil {
 		t.Fatal("detail of a removed check must be dropped")
 	}
-	eq(t, len(state.Ops), 0)
-	eq(t, len(state.Steps), 0)
 }
 
 func readAll(t *testing.T, dir string) map[string]string {
@@ -193,7 +186,7 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 	sort.Strings(names)
 	eq(t, names, []string{"about/dynamodb.json", "about/s3.json", "base/dynamodb.json", "base/s3.json", "card.png", "cards/v1.png", "cards/v2.png", "cards/v3.png", "details/dynamodb.json", "details/s3.json",
 		"history/0.json", "index.json", "pairs/v2.json", "pairs/v3.json",
-		"services/dynamodb.json", "services/s3.json", "steps/dynamodb.json", "steps/s3.json",
+		"services/dynamodb.json", "services/s3.json",
 		"summary.json", "svcpairs/v2.json", "svcpairs/v3.json", "tail/dynamodb.json", "tail/s3.json", "versions.json"})
 
 	// index.json carries the totals of the latest version.

@@ -13,7 +13,8 @@ const testSuite = "0123456789abcdef0123456789abcdef01234567"
 
 func TestReadManifest(t *testing.T) {
 	body := strings.Join([]string{
-		`{"id": "dynamodb.a", "kind": "behavioral", "path": "behavioral/dynamodb/check_a.py"}`,
+		`{"id": "dynamodb.a", "kind": "behavioral", "path": "behavioral/dynamodb/check_a.py",` +
+			` "operations": ["dynamodb:Query", "iam:CreateRole", "dynamodb:Query", "bad op", "x:<y>"]}`,
 		`{"id": "w-one", "kind": "wire", "path": "wire/dynamodb/one.json", "labels": ["x"]}`,
 		``,
 		// Paths outside the suite's two folders, or climbing out of them, are dropped.
@@ -23,7 +24,7 @@ func TestReadManifest(t *testing.T) {
 		`{"id": "url", "path": "behavioral/x.py?raw=1"}`,
 		`{"id": "", "path": "behavioral/x/check_y.py"}`,
 	}, "\n")
-	paths, err := readManifest([]byte(body))
+	paths, ops, err := readManifest([]byte(body))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -31,10 +32,14 @@ func TestReadManifest(t *testing.T) {
 	if !reflect.DeepEqual(paths, want) {
 		t.Fatalf("got %v, want %v", paths, want)
 	}
-	if _, err := readManifest([]byte("{not json\n")); err == nil {
+	// Each operation once, and none of an unexpected form.
+	if want := map[string][]string{"dynamodb.a": {"dynamodb:Query", "iam:CreateRole"}}; !reflect.DeepEqual(ops, want) {
+		t.Errorf("operations: got %v, want %v", ops, want)
+	}
+	if _, _, err := readManifest([]byte("{not json\n")); err == nil {
 		t.Error("a broken line was accepted")
 	}
-	if _, err := readManifest([]byte(`{"id": "x", "path": "elsewhere/x.py"}`)); err == nil {
+	if _, _, err := readManifest([]byte(`{"id": "x", "path": "elsewhere/x.py"}`)); err == nil {
 		t.Error("a manifest naming no checks was accepted")
 	}
 }
@@ -46,7 +51,7 @@ func TestSuitePathsAreStoredAndKept(t *testing.T) {
 		t.Fatal(err)
 	}
 	state := build([]rawUnit{check("dynamodb.a", "pass", ddb), check("gone", "fail", ddb, s3)})
-	applySuite(state, testSuite, map[string]string{"dynamodb.a": "behavioral/dynamodb/check_a.py"})
+	applySuite(state, testSuite, map[string]string{"dynamodb.a": "behavioral/dynamodb/check_a.py"}, nil)
 	if err := saveState(state, dir, time.Now()); err != nil {
 		t.Fatal(err)
 	}

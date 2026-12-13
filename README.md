@@ -9,7 +9,7 @@ release, and what changed between any two releases. Unofficial.
 The data comes from the `scores.json.gz` file attached to each emulator release.
 A workflow checks for new releases every 30 minutes and updates the site.
 
-[![A tour of the site: the overview with the pass rate over time, the list of services, a service's page with its operations, the comparison of two versions, and the search.](docs/tour.gif)](https://cia-rana.github.io/aws-emulator-evaluation/)
+[![A tour of the site: the overview with the pass rate over time, the list of services, a service's page with its checks, the comparison of two versions, and the search.](docs/tour.gif)](https://cia-rana.github.io/aws-emulator-evaluation/)
 
 ## Development
 

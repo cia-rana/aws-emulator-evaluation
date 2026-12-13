@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"sort"
 	"strings"
 	"unicode"
 )
@@ -45,21 +46,28 @@ func suiteHead(repo string) (string, error) {
 
 // fetchManifest reads the suite's manifest at a commit. GitHub sends it
 // compressed, so the 38 MB file takes about 3 MB to download.
-func fetchManifest(repo, sha string) (map[string]string, error) {
+func fetchManifest(repo, sha string) (map[string]string, map[string][]string, error) {
 	if !suiteRepoPattern.MatchString(repo) || !suiteCommit.MatchString(sha) {
-		return nil, fmt.Errorf("unexpected repository %q or commit %q", repo, sha)
+		return nil, nil, fmt.Errorf("unexpected repository %q or commit %q", repo, sha)
 	}
 	body, err := httpGet("https://raw.githubusercontent.com/"+repo+"/"+sha+"/manifest.jsonl", "", false)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	return readManifest(body)
 }
 
-// readManifest maps each check id to its file. Rows with a path outside the
-// expected form are left out, so that no link leads anywhere else.
-func readManifest(body []byte) (map[string]string, error) {
+// suiteOp is an operation as the manifest names it: "dynamodb:Query".
+var suiteOp = regexp.MustCompile(`^[a-z0-9-]{1,60}:[A-Za-z0-9_.-]{1,100}$`)
+
+const maxCheckOps = 200 // operations kept of one check
+
+// readManifest maps each check id to its file, and to the operations it
+// calls. Rows with a path outside the expected form are left out, so that no
+// link leads anywhere else, and so are operations of an unexpected form.
+func readManifest(body []byte) (map[string]string, map[string][]string, error) {
 	paths := map[string]string{}
+	ops := map[string][]string{}
 	scanner := bufio.NewScanner(bytes.NewReader(body))
 	scanner.Buffer(make([]byte, 0, 64<<10), 4<<20)
 	for n := 1; scanner.Scan(); n++ {
@@ -68,32 +76,45 @@ func readManifest(body []byte) (map[string]string, error) {
 			continue
 		}
 		var row struct {
-			ID   string `json:"id"`
-			Path string `json:"path"`
+			ID         string   `json:"id"`
+			Path       string   `json:"path"`
+			Operations []string `json:"operations"`
 		}
 		if err := json.Unmarshal(line, &row); err != nil {
-			return nil, fmt.Errorf("manifest line %d: %w", n, err)
+			return nil, nil, fmt.Errorf("manifest line %d: %w", n, err)
 		}
 		if row.ID == "" || !suitePath.MatchString(row.Path) || strings.Contains(row.Path, "..") {
 			continue
 		}
 		paths[row.ID] = row.Path
+		seen := map[string]bool{}
+		for _, op := range row.Operations {
+			if len(ops[row.ID]) == maxCheckOps {
+				break
+			}
+			if suiteOp.MatchString(op) && !seen[op] {
+				seen[op] = true
+				ops[row.ID] = append(ops[row.ID], op)
+			}
+		}
 	}
 	if err := scanner.Err(); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	if len(paths) == 0 {
-		return nil, fmt.Errorf("the manifest names no checks")
+		return nil, nil, fmt.Errorf("the manifest names no checks")
 	}
-	return paths, nil
+	return paths, ops, nil
 }
 
-// applySuite points every check at its file in the suite at commit sha;
-// a check the manifest does not name gets no file.
-func applySuite(state *State, sha string, paths map[string]string) {
+// applySuite points every check at its file in the suite at commit sha, and
+// gives it the operations it calls; a check the manifest does not name gets
+// no file and no operations.
+func applySuite(state *State, sha string, paths map[string]string, ops map[string][]string) {
 	state.Suite = sha
 	for id, unit := range state.Units {
 		unit.Path = shortPath(id, paths[id])
+		unit.Ops = ops[id]
 	}
 }
 
@@ -160,10 +181,83 @@ type About struct {
 	Steps []string
 }
 
-// aboutOut is an About as the pages read it, in data/about/<slug>.json.
+// aboutDoc is data/about/<slug>.json: for each check of the service, what
+// the suite says it does and the operations it calls. The operations are
+// named once, in Ops, and referred to by their place there.
+type aboutDoc struct {
+	Ops []string            `json:"ops"`
+	C   map[string]aboutOut `json:"c"`
+	at  map[string]int
+}
+
+// aboutOut is one check in an aboutDoc. X is absent when the suite has not
+// been read for the check; empty when its file says nothing.
 type aboutOut struct {
-	X string   `json:"x"`
+	X *string  `json:"x,omitempty"`
 	S []string `json:"s,omitempty"`
+	O []int    `json:"o,omitempty"`
+}
+
+func newAboutDoc() *aboutDoc {
+	return &aboutDoc{Ops: []string{}, C: map[string]aboutOut{}, at: map[string]int{}}
+}
+
+func (doc *aboutDoc) add(id string, unit *Unit) {
+	if unit.About == nil && len(unit.Ops) == 0 {
+		return
+	}
+	var out aboutOut
+	if unit.About != nil {
+		text := unit.About.Text
+		out.X, out.S = &text, unit.About.Steps
+	}
+	for _, op := range unit.Ops {
+		n, ok := doc.at[op]
+		if !ok {
+			n = len(doc.Ops)
+			doc.at[op] = n
+			doc.Ops = append(doc.Ops, op)
+		}
+		out.O = append(out.O, n)
+	}
+	doc.C[id] = out
+}
+
+// done orders the operations by name, so that the file does not depend on
+// the order the checks were added in.
+func (doc *aboutDoc) done() *aboutDoc {
+	sorted := append([]string(nil), doc.Ops...)
+	sort.Strings(sorted)
+	renumber := make([]int, len(doc.Ops))
+	for n, op := range sorted {
+		renumber[doc.at[op]] = n
+	}
+	for id, out := range doc.C {
+		o := make([]int, len(out.O))
+		for i, n := range out.O {
+			o[i] = renumber[n]
+		}
+		sort.Ints(o)
+		out.O = o
+		doc.C[id] = out
+	}
+	doc.Ops = sorted
+	return doc
+}
+
+// read is the check's scenario and operations, from a file's operation names.
+func (out aboutOut) read(names []string) (*About, []string) {
+	var about *About
+	if out.X != nil {
+		about = &About{Text: *out.X, Steps: out.S}
+	}
+	var ops []string
+	for _, n := range out.O {
+		if n >= 0 && n < len(names) {
+			ops = append(ops, names[n])
+		}
+	}
+	return about, ops
 }
 
 const (

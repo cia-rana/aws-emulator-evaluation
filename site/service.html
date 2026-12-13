@@ -138,6 +138,9 @@
         <label class="field"><span data-i18n="units.kind">Kind</span>
           <select id="kind"></select>
         </label>
+        <label class="field"><span data-i18n="units.op">Operation</span>
+          <select id="op" disabled><option value="" data-i18n="units.op.all">All operations</option></select>
+        </label>
         <label class="field"><span data-i18n="units.search">Search checks</span>
           <input id="query" type="search" autocomplete="off">
         </label>
@@ -147,13 +150,6 @@
       </details>
     </section>
 
-    <section data-app aria-labelledby="h-ops">
-      <div class="head-row">
-        <h2 id="h-ops" data-i18n="ops.h2">Operations</h2>
-        <span id="ops-hint"></span>
-      </div>
-      <div id="ops" class="skel skel-closed"></div>
-    </section>
   </main>
 
   <div id="live" class="sr-only" role="status" aria-live="polite"></div>

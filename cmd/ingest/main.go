@@ -130,75 +130,6 @@ func (p *Point) UnmarshalJSON(data []byte) error {
 	return json.Unmarshal(raw[1], &p.Code)
 }
 
-// StepRow says which steps of one check call an operation: the check, its
-// number of steps, and the 1-based numbers of the passing and failing ones.
-type StepRow struct {
-	Unit  string
-	Total int
-	Pass  []int
-	Fail  []int
-}
-
-func (r StepRow) MarshalJSON() ([]byte, error) {
-	pass, fail := r.Pass, r.Fail
-	if pass == nil {
-		pass = []int{}
-	}
-	if fail == nil {
-		fail = []int{}
-	}
-	return json.Marshal([]any{r.Unit, r.Total, pass, fail})
-}
-
-func (r *StepRow) UnmarshalJSON(data []byte) error {
-	var raw []json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-	if len(raw) != 4 {
-		return fmt.Errorf("step row has %d elements, want 4", len(raw))
-	}
-	for i, into := range []any{&r.Unit, &r.Total, &r.Pass, &r.Fail} {
-		if err := json.Unmarshal(raw[i], into); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-// stepsDoc lists, per operation, the checks whose steps call it.
-type stepsDoc struct {
-	Ops map[string][]StepRow `json:"ops"`
-}
-
-// OpCount is the number of passing and failing test steps of one operation.
-type OpCount struct {
-	Name string
-	Pass int
-	Fail int
-}
-
-func (o OpCount) MarshalJSON() ([]byte, error) {
-	return json.Marshal([]any{o.Name, o.Pass, o.Fail})
-}
-
-func (o *OpCount) UnmarshalJSON(data []byte) error {
-	var raw []json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return err
-	}
-	if len(raw) != 3 {
-		return fmt.Errorf("operation count has %d elements, want 3", len(raw))
-	}
-	if err := json.Unmarshal(raw[0], &o.Name); err != nil {
-		return err
-	}
-	if err := json.Unmarshal(raw[1], &o.Pass); err != nil {
-		return err
-	}
-	return json.Unmarshal(raw[2], &o.Fail)
-}
-
 // Detail is what a reader needs to understand a failure, and no more.
 type Detail struct {
 	Cause      string          `json:"cause,omitempty"`
@@ -225,6 +156,9 @@ type Unit struct {
 	Detail   *Detail // for the latest version, when it did not pass
 	Path     string  // the check's file in the evaluation suite at State.Suite
 	About    *About  // what the suite says the check does, at State.Suite
+	// Ops are the operations the check calls, as "<service>:<operation>",
+	// from the suite's manifest at State.Suite.
+	Ops []string
 }
 
 func (u *Unit) lastCode() string {
@@ -246,10 +180,7 @@ type Version struct {
 type State struct {
 	Versions []Version
 	Units    map[string]*Unit
-	Slugs    map[string]string    // service id -> slug, stable across runs
-	Ops      map[string][]OpCount // service id -> operations of the latest version
-	// Steps: service id -> operation -> checks calling it, in the latest version.
-	Steps map[string]map[string][]StepRow
+	Slugs    map[string]string // service id -> slug, stable across runs
 	// Suite is the commit of the evaluation suite that Unit.Path refers to.
 	Suite string
 }
@@ -258,8 +189,6 @@ func newState() *State {
 	return &State{
 		Units: map[string]*Unit{},
 		Slugs: map[string]string{},
-		Ops:   map[string][]OpCount{},
-		Steps: map[string]map[string][]StepRow{},
 	}
 }
 
@@ -290,12 +219,11 @@ type summaryService struct {
 	Slug string `json:"slug"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// H, DH, SH and AH are content hashes of the service, detail, step and
-	// scenario files. The site puts them in the URL, so an unchanged file is
-	// never downloaded twice.
+	// H, DH and AH are content hashes of the service, detail and scenario
+	// files. The site puts them in the URL, so an unchanged file is never
+	// downloaded twice.
 	H  string   `json:"h"`
 	DH string   `json:"dh"`
-	SH string   `json:"sh"`
 	AH string   `json:"ah,omitempty"`
 	T  [][4]int `json:"t"`
 }
@@ -319,7 +247,6 @@ type indexService struct {
 	Name string `json:"name"`
 	H    string `json:"h"`
 	DH   string `json:"dh"`
-	SH   string `json:"sh"`
 	AH   string `json:"ah,omitempty"`
 	// BH and TH are the hashes of the base and tail (see splitService), which
 	// together hold what the file named by H holds.
@@ -689,8 +616,7 @@ func splitService(doc serviceDoc, from int) (serviceDoc, serviceTail) {
 }
 
 type detailDoc struct {
-	Ops []OpCount          `json:"ops"`
-	D   map[string]*Detail `json:"d"`
+	D map[string]*Detail `json:"d"`
 }
 
 var slugUnsafe = regexp.MustCompile(`[^a-z0-9]+`)
@@ -786,20 +712,9 @@ func loadState(dataDir string) (*State, error) {
 		if err := readJSON(filepath.Join(dataDir, "details", svc.Slug+".json"), &details); err != nil {
 			return nil, err
 		}
-		if len(details.Ops) > 0 {
-			state.Ops[svc.ID] = details.Ops
-		}
-		// Data stored before step files existed has none; the next release fills them in.
-		var steps stepsDoc
-		err := readJSON(filepath.Join(dataDir, "steps", svc.Slug+".json"), &steps)
-		if err != nil && !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		if len(steps.Ops) > 0 {
-			state.Steps[svc.ID] = steps.Ops
-		}
-		var about map[string]aboutOut
-		err = readJSON(filepath.Join(dataDir, "about", svc.Slug+".json"), &about)
+		// Data stored before scenarios were kept has none; the suite is read again.
+		var about aboutDoc
+		err := readJSON(filepath.Join(dataDir, "about", svc.Slug+".json"), &about)
 		if err != nil && !errors.Is(err, fs.ErrNotExist) {
 			return nil, err
 		}
@@ -808,8 +723,8 @@ func loadState(dataDir string) (*State, error) {
 				continue
 			}
 			unit := &Unit{Kind: u.K, T: u.T, Detail: details.D[u.ID], Path: u.P}
-			if a, ok := about[u.ID]; ok {
-				unit.About = &About{Text: a.X, Steps: a.S}
+			if a, ok := about.C[u.ID]; ok {
+				unit.About, unit.Ops = a.read(about.Ops)
 			}
 			for _, slug := range u.S {
 				sid, ok := slugToID[slug]
@@ -963,16 +878,12 @@ func saveState(state *State, dataDir string, now time.Time) error {
 
 	services := map[string]*serviceDoc{}
 	details := map[string]*detailDoc{}
-	abouts := map[string]map[string]aboutOut{}
+	abouts := map[string]*aboutDoc{}
 	for sid := range timelines {
 		head := serviceDoc{Slug: state.Slugs[sid], ID: sid, Name: serviceName(sid), Units: []unitOut{}}
 		services[sid] = &head
-		ops := state.Ops[sid]
-		if ops == nil {
-			ops = []OpCount{}
-		}
-		details[sid] = &detailDoc{Ops: ops, D: map[string]*Detail{}}
-		abouts[sid] = map[string]aboutOut{}
+		details[sid] = &detailDoc{D: map[string]*Detail{}}
+		abouts[sid] = newAboutDoc()
 	}
 	var searchEntries [][]string
 	for _, id := range ids {
@@ -989,9 +900,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 			if unit.Detail != nil {
 				details[sid].D[id] = unit.Detail
 			}
-			if unit.About != nil {
-				abouts[sid][id] = aboutOut{X: unit.About.Text, S: unit.About.Steps}
-			}
+			abouts[sid].add(id, unit)
 		}
 	}
 
@@ -1038,36 +947,28 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		steps := state.Steps[sid]
-		if steps == nil {
-			steps = map[string][]StepRow{}
-		}
-		stepHash, err := writeJSON(filepath.Join(dataDir, "steps", name), stepsDoc{Ops: steps})
-		if err != nil {
-			return err
-		}
-		aboutHash, err := writeJSON(filepath.Join(dataDir, "about", name), abouts[sid])
+		aboutHash, err := writeJSON(filepath.Join(dataDir, "about", name), abouts[sid].done())
 		if err != nil {
 			return err
 		}
 		summary.Services = append(summary.Services, summaryService{
-			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, AH: aboutHash,
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, AH: aboutHash,
 			T: timelines[sid],
 		})
 		last := timelines[sid][len(timelines[sid])-1]
 		index.Services = append(index.Services, indexService{
-			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, AH: aboutHash,
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, AH: aboutHash,
 			BH: baseHash, TH: tailHash, N: number[sid],
 			P: last[1], F: last[2], S: last[3],
 		})
 	}
 	// Folders that earlier versions of this command wrote.
-	for _, dir := range []string{"issues"} {
+	for _, dir := range []string{"issues", "steps"} {
 		if err := os.RemoveAll(filepath.Join(dataDir, dir)); err != nil {
 			return err
 		}
 	}
-	for _, dir := range []string{"services", "base", "tail", "details", "steps", "about"} {
+	for _, dir := range []string{"services", "base", "tail", "details", "about"} {
 		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
 			return err
 		}
@@ -1267,8 +1168,6 @@ func ingestScores(state *State, tag, publishedAt string, scores *rawScores) {
 		unit.Detail = nil
 	}
 	seen := map[string]bool{}
-	ops := map[string]map[string]*OpCount{}
-	steps := map[string]map[string][]StepRow{}
 
 	for i := range scores.Units {
 		raw := &scores.Units[i]
@@ -1314,77 +1213,12 @@ func ingestScores(state *State, tag, publishedAt string, scores *rawScores) {
 		if code != "p" {
 			unit.Detail = compactDetail(raw)
 		}
-
-		// Step counts can only be attributed when one service is involved.
-		if kind == "w" && len(services) == 1 {
-			byOp := map[string]*StepRow{}
-			for n, step := range raw.Detail.Steps {
-				name := step.Operation
-				if name == "" {
-					name = "?"
-				}
-				row := byOp[name]
-				if row == nil {
-					row = &StepRow{Unit: raw.UnitID, Total: len(raw.Detail.Steps)}
-					byOp[name] = row
-				}
-				if step.Outcome == "pass" {
-					row.Pass = append(row.Pass, n+1)
-				} else {
-					row.Fail = append(row.Fail, n+1)
-				}
-			}
-			if len(byOp) > 0 && steps[services[0]] == nil {
-				steps[services[0]] = map[string][]StepRow{}
-			}
-			for name, row := range byOp {
-				steps[services[0]][name] = append(steps[services[0]][name], *row)
-			}
-
-			bucket := ops[services[0]]
-			if bucket == nil {
-				bucket = map[string]*OpCount{}
-				ops[services[0]] = bucket
-			}
-			for _, step := range raw.Detail.Steps {
-				name := step.Operation
-				if name == "" {
-					name = "?"
-				}
-				count := bucket[name]
-				if count == nil {
-					count = &OpCount{Name: name}
-					bucket[name] = count
-				}
-				if step.Outcome == "pass" {
-					count.Pass++
-				} else {
-					count.Fail++
-				}
-			}
-		}
 	}
 
 	for id, unit := range state.Units {
 		if !seen[id] && unit.lastCode() != absent {
 			unit.T = append(unit.T, Point{idx, absent})
 		}
-	}
-
-	for _, byOp := range steps {
-		for _, rows := range byOp {
-			sort.Slice(rows, func(i, j int) bool { return rows[i].Unit < rows[j].Unit })
-		}
-	}
-	state.Steps = steps
-	state.Ops = map[string][]OpCount{}
-	for sid, bucket := range ops {
-		list := make([]OpCount, 0, len(bucket))
-		for _, count := range bucket {
-			list = append(list, *count)
-		}
-		sort.Slice(list, func(i, j int) bool { return list[i].Name < list[j].Name })
-		state.Ops[sid] = list
 	}
 }
 
@@ -1753,15 +1587,17 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	stored := []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs", "cards", "about"}
+	stored := []string{"versions.json", "index.json", "search/dict.json", "card.png", "history/0.json", "base", "pairs", "svcpairs", "cards", "about"}
 	for _, name := range stored {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}
 	}
-	// A folder that an earlier version of this command wrote is removed now.
-	if _, err := os.Stat(filepath.Join(*dataDir, "issues")); err == nil && len(state.Versions) > 0 {
-		changed = true
+	// Folders that earlier versions of this command wrote are removed now.
+	for _, dir := range []string{"issues", "steps"} {
+		if _, err := os.Stat(filepath.Join(*dataDir, dir)); err == nil && len(state.Versions) > 0 {
+			changed = true
+		}
 	}
 	// The checks link to their files in the evaluation suite. The manifest is
 	// read again when the suite has moved on, or when new checks came in.
@@ -1771,14 +1607,14 @@ func run() error {
 			return fmt.Errorf("suite: %w", err)
 		}
 		if sha != state.Suite || changed {
-			paths, err := fetchManifest(*suiteRepo, sha)
+			paths, ops, err := fetchManifest(*suiteRepo, sha)
 			if err != nil {
 				return fmt.Errorf("suite: %w", err)
 			}
 			logf("suite %s names %d checks", sha, len(paths))
 			moved := sha != state.Suite
 			changed = changed || moved
-			applySuite(state, sha, paths)
+			applySuite(state, sha, paths, ops)
 			// The scenarios are in the files themselves, so the whole suite is
 			// read (about 75 MB), but only when it has changed.
 			if moved || needsAbout(state) {
