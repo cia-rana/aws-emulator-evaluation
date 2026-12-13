@@ -257,6 +257,9 @@ type indexService struct {
 	P int `json:"p"`
 	F int `json:"f"`
 	S int `json:"s"`
+	// M is the most checks the service had in any version, the scale its bar
+	// is drawn on.
+	M int `json:"m"`
 }
 
 type indexDoc struct {
@@ -959,7 +962,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		index.Services = append(index.Services, indexService{
 			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, AH: aboutHash,
 			BH: baseHash, TH: tailHash, N: number[sid],
-			P: last[1], F: last[2], S: last[3],
+			P: last[1], F: last[2], S: last[3], M: mostChecks(timelines[sid]),
 		})
 	}
 	// Folders that earlier versions of this command wrote.
@@ -1220,6 +1223,15 @@ func ingestScores(state *State, tag, publishedAt string, scores *rawScores) {
 			unit.T = append(unit.T, Point{idx, absent})
 		}
 	}
+}
+
+// mostChecks is the most checks of any point of a service's history.
+func mostChecks(points [][4]int) int {
+	most := 0
+	for _, point := range points {
+		most = max(most, point[1]+point[2]+point[3])
+	}
+	return most
 }
 
 // truncate drops the oldest versions so that at most keep remain.

@@ -1115,6 +1115,31 @@ td details {
   overflow-wrap: anywhere;
 }
 
+/* A failed step's request and AWS's response, under the step. */
+.aws-answer {
+  margin: 0.15rem 0 0.4rem;
+  font-weight: 400;
+}
+
+.aws-answer .detail dl {
+  grid-template-columns: 1fr;
+  gap: 0.1rem;
+}
+
+.aws-answer .detail dd + dt {
+  margin-top: 0.4rem;
+}
+
+.aws-answer pre {
+  max-height: 20rem;
+  overflow: auto;
+}
+
+.loose {
+  margin: 0;
+  padding-left: 1.1rem;
+}
+
 .link-button {
   min-height: 0;
   padding: 0;

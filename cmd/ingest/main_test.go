@@ -197,6 +197,13 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 	eq(t, [][3]int{{index.Services[0].P, index.Services[0].F, index.Services[0].S},
 		{index.Services[1].P, index.Services[1].F, index.Services[1].S}},
 		[][3]int{{2, 1, 0}, {2, 0, 1}})
+	eq(t, []int{index.Services[0].M, index.Services[1].M}, []int{3, 3})
+}
+
+func TestMostChecks(t *testing.T) {
+	// The most of any version, not the latest: checks were removed since.
+	eq(t, mostChecks([][4]int{{0, 2, 0, 0}, {1, 4, 1, 1}, {2, 3, 0, 0}}), 6)
+	eq(t, mostChecks(nil), 0)
 }
 
 func TestHashesTrackContent(t *testing.T) {

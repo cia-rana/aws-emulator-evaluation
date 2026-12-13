@@ -20,7 +20,9 @@
     return App.services
       .map((svc) => {
         const [p, f, s] = App.serviceCounts(svc, idx);
-        return { slug: svc.slug, name: svc.name, p, f, s, total: p + f + s, rate: App.rate(p, f, s) };
+        // Each service's bar is on the scale of its own most checks of any version.
+        return { slug: svc.slug, name: svc.name, p, f, s, total: p + f + s, rate: App.rate(p, f, s),
+          most: svc.m };
       })
       .filter((row) => row.total > 0);
   }
@@ -143,7 +145,7 @@
         },
         {
           key: "rate", label: App.t("col.rate"), num: true, value: (r) => r.rate,
-          cell: (r) => el("span", { class: "rate-cell" }, App.bar(r.p, r.f, r.s),
+          cell: (r) => el("span", { class: "rate-cell" }, App.bar(r.p, r.f, r.s, r.most),
             el("span", { class: "pct", text: App.pctShort(r.rate) })),
         },
         { key: "p", label: App.t("col.passed"), num: true, value: (r) => r.p, cell: (r) => App.num(r.p) },

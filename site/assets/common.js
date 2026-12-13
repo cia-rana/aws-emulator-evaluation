@@ -705,6 +705,34 @@
     return "https://github.com/aws/aws-emulator-evaluation-suite/blob/" + App.suite + "/" + path;
   };
 
+  // A wire check's file in the evaluation suite, read from GitHub on demand:
+  // it holds each step's request and the response AWS gave, which the scores
+  // do not. The commit is fixed, so a file never changes.
+  const suiteFiles = new Map();
+  const MAX_SUITE_FILE = 4 * 1024 * 1024;
+  App.loadSuiteFile = function (unit) {
+    const page = App.suiteUrl(unit);
+    const prefix = "https://github.com/aws/aws-emulator-evaluation-suite/blob/";
+    if (!page || !page.startsWith(prefix) || !page.endsWith(".json")) {
+      return Promise.reject(new Error("no suite file for " + unit.id));
+    }
+    const url = "https://raw.githubusercontent.com/aws/aws-emulator-evaluation-suite/" + page.slice(prefix.length);
+    if (!suiteFiles.has(url)) {
+      const promise = fetch(url, { credentials: "omit", referrerPolicy: "no-referrer" })
+        .then((response) => {
+          if (!response.ok) throw new Error(url + ": HTTP " + response.status);
+          return response.text();
+        })
+        .then((text) => {
+          if (text.length > MAX_SUITE_FILE) throw new Error(url + " is too large");
+          return JSON.parse(text);
+        });
+      promise.catch(() => suiteFiles.delete(url));
+      suiteFiles.set(url, promise);
+    }
+    return suiteFiles.get(url);
+  };
+
   // The data has most paths in short; see shortPath in cmd/ingest/suite.go.
   function suitePath(id, kind, short) {
     if (short.includes("/")) return short;

@@ -144,8 +144,15 @@
       add("detail.stepResults", App.t("detail.stepTally", {
         pass: passed, fail: d.steps.length - passed, total: d.steps.length }));
     }
-    if (d.exp !== undefined) add("detail.expected", json(d.exp));
-    if (d.act !== undefined) add("detail.actual", json(d.act));
+    // The scores keep only the status and error code of the two responses.
+    // When those agree, the difference is in what they do not keep.
+    if (d.exp !== undefined && JSON.stringify(d.exp) === JSON.stringify(d.act)) {
+      add("detail.summaryOnly", el("span", {}, json(d.exp),
+        el("p", { class: "muted", text: App.t("detail.sameSummary", { part: mismatchText(d.mm || "body") }) })));
+    } else {
+      if (d.exp !== undefined) add("detail.expected", json(d.exp));
+      if (d.act !== undefined) add("detail.actual", json(d.act));
+    }
     return el("div", { class: "detail" }, el("dl", {}, rows));
   }
 
@@ -180,7 +187,9 @@
 
   // One step: whether it passed, its phase and operation, and, when it did
   // not pass, why. outcome is undefined when the result is not known.
-  function stepItem(phase, operation, outcome, mismatch) {
+  // With unit and the step's place (from 0), a step that did not pass offers
+  // what was sent and what AWS answered, from the check's file in the suite.
+  function stepItem(phase, operation, outcome, mismatch, unit, place) {
     const bad = outcome !== undefined && outcome !== "p";
     const item = el("li", { class: bad ? "step-bad" : null });
     if (outcome !== undefined) {
@@ -190,8 +199,54 @@
     item.append(el("span", { class: "muted", text: phaseName(phase) }), " ", el("code", { text: operation }));
     if (bad) {
       item.append(" — " + App.t("step." + outcome) + (mismatch ? ": " + mismatchText(mismatch) : ""));
+      if (unit && App.suiteUrl(unit)) item.append(awsAnswer(unit, place, operation));
     }
     return item;
+  }
+
+  function awsAnswer(unit, place, operation) {
+    const box = el("details", { class: "aws-answer" }, el("summary", { text: App.t("step.aws") }));
+    box.addEventListener("toggle", async () => {
+      if (!box.open || box.dataset.filled) return;
+      box.dataset.filled = "1";
+      const wait = el("p", { class: "muted", text: App.t("loading") });
+      box.append(wait);
+      try {
+        const file = await App.loadSuiteFile(unit);
+        const steps = Array.isArray(file.steps) ? file.steps : [];
+        // The scores list the steps in the file's order; the operation confirms it.
+        const step = steps[place] && steps[place].operation === operation ? steps[place] : null;
+        wait.replaceWith(step ? stepExchange(step) : el("p", { class: "muted", text: App.t("step.awsNone") }));
+      } catch (error) {
+        console.error(error);
+        wait.replaceWith(el("p", { class: "notice", role: "alert", text: App.t("error.load") }));
+      }
+    });
+    return box;
+  }
+
+  // A step as the suite records it: the request, AWS's response, and the
+  // parts of the response that are not compared as they are.
+  function stepExchange(step) {
+    const rows = [];
+    const add = (key, node) => rows.push(el("dt", { text: App.t(key) }), el("dd", {}, node));
+    const json = (value) => el("pre", { text: JSON.stringify(value, null, 1) });
+    const input = step.input || {};
+    if (input.body !== undefined) add("step.request", json(input.body));
+    const output = step.output || {};
+    if (output.status !== undefined) add("step.status", String(output.status));
+    if (output.body !== undefined) add("step.body", json(output.body));
+    if (output.headers !== undefined) add("step.headers", json(output.headers));
+    const match = step.match || {};
+    const loose = [];
+    for (const path of Array.isArray(match.ignore) ? match.ignore : []) {
+      loose.push(el("li", {}, el("code", { text: String(path) }), " — " + App.t("step.ignored")));
+    }
+    for (const rule of Array.isArray(match.overrides) ? match.overrides : []) {
+      loose.push(el("li", {}, el("code", { text: String(rule.path) }), " — ", el("code", { text: String(rule.policy) })));
+    }
+    if (loose.length) add("step.loose", el("ul", { class: "loose" }, loose));
+    return el("div", { class: "detail" }, el("dl", {}, rows));
   }
 
   // A wire check's steps in order, with how each went when that is known:
@@ -204,9 +259,9 @@
     const d = state === "f" && idx === App.latest && failures ? failures.d[unit.id] : null;
     if (d && d.steps && d.steps.length) {
       // The details hold the steps as they ran; a long check keeps its first ones.
-      for (const [phase, operation, outcome, mismatch] of d.steps) {
-        list.append(stepItem(phase, operation, outcome, mismatch));
-      }
+      d.steps.forEach(([phase, operation, outcome, mismatch], place) => {
+        list.append(stepItem(phase, operation, outcome, mismatch, unit, place));
+      });
       const total = d.ts || d.steps.length;
       if (total > d.steps.length) {
         steps.slice(d.steps.length).forEach((step) =>
