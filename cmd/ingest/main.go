@@ -13,6 +13,7 @@
 //	data/summary.json           per-service pass/fail/skipped change points
 //	data/services/<slug>.json   per-service checks with outcome change points
 //	data/details/<slug>.json    failure details and per-operation step counts
+//	data/issues/<slug>.json     issue files of aws/aws-emulator that name the checks
 //	data/steps/<slug>.json      which steps of which checks call each operation
 //	data/base/<slug>.json       the service's checks up to the last complete
 //	                            serviceBlock versions; changes once per block
@@ -248,6 +249,8 @@ type State struct {
 	Ops      map[string][]OpCount // service id -> operations of the latest version
 	// Steps: service id -> operation -> checks calling it, in the latest version.
 	Steps map[string]map[string][]StepRow
+	// Issues are not stored; nil leaves the checks without links to them.
+	Issues *Issues
 }
 
 func newState() *State {
@@ -313,6 +316,8 @@ type indexService struct {
 	H    string `json:"h"`
 	DH   string `json:"dh"`
 	SH   string `json:"sh"`
+	// IH is the hash of the issue file, or empty when there is none.
+	IH string `json:"ih,omitempty"`
 	// BH and TH are the hashes of the base and tail (see splitService), which
 	// together hold what the file named by H holds.
 	BH string `json:"bh"`
@@ -1020,17 +1025,36 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		if err != nil {
 			return err
 		}
+		issueHash := ""
+		if state.Issues != nil {
+			units := make([]string, len(doc.Units))
+			for i, unit := range doc.Units {
+				units[i] = unit.ID
+			}
+			if issueHash, err = writeJSON(filepath.Join(dataDir, "issues", name), state.Issues.forUnits(units)); err != nil {
+				return err
+			}
+		}
 		summary.Services = append(summary.Services, summaryService{
 			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, T: timelines[sid],
 		})
 		last := timelines[sid][len(timelines[sid])-1]
 		index.Services = append(index.Services, indexService{
 			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash,
-			BH: baseHash, TH: tailHash, N: number[sid],
+			IH: issueHash, BH: baseHash, TH: tailHash, N: number[sid],
 			P: last[1], F: last[2], S: last[3],
 		})
 	}
-	for _, dir := range []string{"services", "base", "tail", "details", "steps"} {
+	if state.Issues == nil {
+		if err := os.RemoveAll(filepath.Join(dataDir, "issues")); err != nil {
+			return err
+		}
+	}
+	dirs := []string{"services", "base", "tail", "details", "steps"}
+	if state.Issues != nil {
+		dirs = append(dirs, "issues")
+	}
+	for _, dir := range dirs {
 		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
 			return err
 		}
@@ -1653,6 +1677,7 @@ func run() error {
 	sitemap := flag.String("sitemap", "", "write a sitemap to this file (needs -site-url)")
 	siteURL := flag.String("site-url", "", "public URL of the site, for the sitemap and the pages to share")
 	flag.StringVar(&pngOptimizer, "png-optimizer", "", "oxipng, to store new pictures in fewer bytes")
+	issuesRepo := flag.String("issues-repo", "", "repository whose issues/ folder explains the checks, such as https://github.com/aws/aws-emulator.git")
 	shareDir := flag.String("share-dir", "", "write a page to share per version, <tag>/index.html, to this directory (needs -site-url)")
 	flag.Parse()
 
@@ -1715,13 +1740,24 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	for _, name := range []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs", "cards"} {
+	stored := []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs", "cards"}
+	if *issuesRepo != "" {
+		stored = append(stored, "issues")
+	}
+	for _, name := range stored {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}
 	}
 	_, statErr := os.Stat(filepath.Join(*dataDir, "versions.json"))
 	if changed || statErr != nil {
+		// The issues are read again only when the data is written anyway.
+		if *issuesRepo != "" && len(state.Versions) > 0 {
+			if state.Issues, err = fetchIssues(*issuesRepo); err != nil {
+				return fmt.Errorf("issues: %w", err)
+			}
+			logf("%d issue files at %s", len(state.Issues.Files), state.Issues.Commit)
+		}
 		if err := saveState(state, *dataDir, time.Now()); err != nil {
 			return err
 		}

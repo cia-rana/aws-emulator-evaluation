@@ -919,9 +919,30 @@ summary {
   padding: 0.15rem 0.25rem;
 }
 
-td details {
+td details,
+table.data tbody th details {
   margin-top: 0.25rem;
   font-size: 0.875rem;
+  font-weight: 400;
+}
+
+/* Issue files that name a check, in its cell. */
+.issues p {
+  margin: 0.25rem 0 0;
+}
+
+.issues ul {
+  margin: 0.25rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.issues li {
+  margin: 0.2rem 0;
+  overflow-wrap: anywhere;
+}
+
+.issue-open {
+  font-weight: 600;
 }
 
 .detail {

@@ -676,6 +676,8 @@
   App.loadService = (slug) => loadHashed("services", "h", slug);
   /** Failure details and per-operation counts; only fetched when someone opens them. */
   App.loadDetails = (slug) => loadHashed("details", "dh", slug);
+  /** Issue files of aws/aws-emulator that name the service's checks; fetched when the checks are shown. */
+  App.loadIssues = (slug) => loadHashed("issues", "ih", slug);
   /** Which steps of which checks call each operation; fetched when an operation is opened. */
   App.loadSteps = (slug) => loadHashed("steps", "sh", slug);
 

@@ -147,8 +147,10 @@
       const end = Math.min(items.length, shown + LIST_PAGE);
       for (; shown < end; shown++) {
         const item = items[shown];
+        // The check's own row on a service page links to what it is about.
         list.append(el("li", {},
-          el("code", { class: "check-id", text: item.id }), " ",
+          el("a", { href: App.href("service.html", { s: item.services[0], v: toTag, base: fromTag, q: item.id }) },
+            el("code", { class: "check-id", text: item.id })), " ",
           el("span", { class: "muted" }, "(",
             item.services.map((s, i) => [i ? ", " : "",
               el("a", { href: App.href("service.html", { s, v: toTag, base: fromTag }), text: s })]),

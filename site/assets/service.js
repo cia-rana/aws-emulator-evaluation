@@ -8,6 +8,8 @@
   let slug = "";
   let summary = null; // the service's entry in index.json
   let data = null; // the checks of the service (App.loadService)
+  let issues = null; // issue files that name its checks (App.loadIssues), once loaded
+  let issuesAsked = false;
   let idx = 0;
   // The version compared with: the one chosen, or else the one before idx.
   // chosenBase is undefined while nothing is chosen, and null for "none".
@@ -324,8 +326,41 @@
         { s: other, v: idx === App.latest ? null : tag }), text: other }))));
   }
 
+  // The test code of the checks is not public; the issue files that
+  // aws/aws-emulator keeps for the problems a check found say what it does.
+  // They are fetched when the list of checks is first shown.
+  function wantIssues() {
+    if (issuesAsked || !$("units-details").open || !summary.ih) return;
+    issuesAsked = true;
+    App.loadIssues(slug).then((doc) => {
+      issues = doc;
+      renderUnits(false);
+    }, (error) => console.error(error));
+  }
+
+  const ISSUE_DIRS = ["things-that-now-work", "things-that-do-not-work"];
+
+  function issueLinks(unit) {
+    const refs = issues && /^[0-9a-f]{40}$/.test(issues.c) ? issues.u[unit.id] : null;
+    if (!refs || refs.length === 0) return null;
+    const base = "https://github.com/aws/aws-emulator/blob/" + issues.c + "/issues/";
+    return el("details", { class: "issues" },
+      el("summary", { text: App.t("issues.summary", { n: App.num(refs.length) }) }),
+      el("p", { class: "muted", text: App.t("issues.note") }),
+      el("ul", {}, refs.map((n) => {
+        const [open, stem, title] = issues.f[n];
+        return el("li", {},
+          el("span", { class: open ? "issue-open" : "muted", text: App.t(open ? "issues.open" : "issues.fixed") }),
+          " ",
+          el("a", { href: base + ISSUE_DIRS[open ? 1 : 0] + "/" + encodeURIComponent(stem) + ".md",
+            text: title || stem }));
+      })));
+  }
+
   function checkCell(unit, state) {
     const cell = [el("code", { class: "check-id", text: unit.id })];
+    const linked = issueLinks(unit);
+    if (linked) cell.push(linked);
     // Details exist for the latest version only, and only for checks that did not pass.
     // Behavioral failures carry nothing beyond their name, so they get no expander.
     const hasDetail = (state === "f" && unit.k === "w") || state === "s";
@@ -495,6 +530,8 @@
     $("query").value = App.params.get("q") || "";
     // The list is long, so it starts closed, unless a check was asked for.
     $("units-details").open = $("query").value !== "";
+    $("units-details").addEventListener("toggle", wantIssues);
+    wantIssues();
     $("version").addEventListener("change", (e) => setState({ idx: App.tagIndex.get(e.target.value) }));
     $("base").addEventListener("change", (e) =>
       setState({ base: e.target.value === "" ? null : App.tagIndex.get(e.target.value) }));
