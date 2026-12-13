@@ -153,9 +153,31 @@ pre {
 
 /* ---------------------------------------------------------------- header */
 
+/* The header stays at the top while the page scrolls. Whatever is scrolled
+   to, or gets focus, stops below it: common.js keeps --header-h to the
+   header's height. */
 .site-header {
+  position: sticky;
+  top: 0;
+  z-index: 8;
   border-bottom: 1px solid var(--border);
   background: var(--surface);
+}
+
+html {
+  scroll-padding-top: calc(var(--header-h, 3.5rem) + 0.5rem);
+}
+
+/* On a short screen (a phone held sideways, or a page zoomed in) it would
+   take too much of the height, so it scrolls away with the page. */
+@media (max-height: 30rem) {
+  .site-header {
+    position: static;
+  }
+
+  html {
+    scroll-padding-top: 0;
+  }
 }
 
 .header-row {
@@ -204,6 +226,13 @@ pre {
 
   .has-menu .site-header:not(.menu-open) .header-menu {
     display: none;
+  }
+
+  /* An open menu longer than the screen scrolls on its own. */
+  .site-header.menu-open {
+    max-height: 100vh;
+    max-height: 100dvh;
+    overflow-y: auto;
   }
 
   .header-menu .prefs {
@@ -381,6 +410,16 @@ main.wrap {
   min-height: min(70vh, 40rem);
 }
 
+/* A long list of checks: the button that shows more of it, then its table. */
+.booting .skel-list {
+  min-height: calc(min(70vh, 40rem) + 3.75rem);
+}
+
+/* A closed section: the line that opens it. */
+.booting .skel-closed {
+  min-height: 1.875rem;
+}
+
 
 /* The room for two lists of changes, closed. */
 .booting .skel-lists {
@@ -428,6 +467,31 @@ main.wrap {
    controls would wrap differently, and move what is below them. */
 .booting main select:empty {
   min-width: 16rem;
+}
+
+/* The filters of the list of checks are narrower, and the count beside them
+   takes a line of its own on a narrow screen. */
+.booting #units-details #mode:empty {
+  min-width: 10.25rem;
+}
+
+/* Without a comparison it offers only the states, which are shorter. */
+.booting.no-base #units-details #mode:empty {
+  min-width: 7.25rem;
+}
+
+.booting #units-details #kind:empty {
+  min-width: 7.5rem;
+}
+
+.booting #mode-label:empty::before {
+  content: "Show";
+}
+
+.booting #units-count:empty {
+  display: inline-block;
+  min-width: 9.5rem;
+  min-height: 1.625rem;
 }
 
 h1 {
@@ -649,6 +713,21 @@ main > section:first-of-type {
 }
 
 .booting.no-base #change-tiles {
+  display: none;
+}
+
+/* Until the figures come, a tile holds stand-ins of the same shape, unseen,
+   so that it wraps where the figures will. */
+.booting .skel-text {
+  visibility: hidden;
+}
+
+.skel-text:not(.booting *) {
+  display: none;
+}
+
+.booting.no-base #tiles .skel-from,
+.booting.no-base #tiles .skel-text .tile-note {
   display: none;
 }
 
@@ -1147,6 +1226,10 @@ td details {
 }
 
 @media print {
+  .site-header {
+    position: static;
+  }
+
   .site-header nav,
   .prefs,
   .menu-toggle,

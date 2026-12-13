@@ -15,7 +15,7 @@
   let base = null;
   let announceTimer = null;
   const opsSort = { key: "failed", dir: "desc" };
-  let opsOpen = true;
+  let opsOpen = false; // opened by the reader, or by a link to an operation
   let op = ""; // operation whose steps are listed
   let opShow = "f"; // which of its steps: f(ailed), p(assed), a(ll)
   // Filter values are remembered separately for the plain and the comparison view.
@@ -499,8 +499,7 @@
     op = App.params.get("op") || "";
     opShow = ["p", "a"].includes(App.params.get("opshow")) ? App.params.get("opshow") : "f";
     $("query").value = App.params.get("q") || "";
-    // The list is long, so it starts closed, unless a check was asked for.
-    $("units-details").open = $("query").value !== "";
+    opsOpen = op !== "";
     $("version").addEventListener("change", (e) => setState({ idx: App.tagIndex.get(e.target.value) }));
     $("base").addEventListener("change", (e) =>
       setState({ base: e.target.value === "" ? null : App.tagIndex.get(e.target.value) }));

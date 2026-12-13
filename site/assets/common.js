@@ -136,6 +136,16 @@
     }
   }
 
+  // The header stays at the top of the window (see style.css); what is
+  // scrolled to stops below it, however many lines it takes.
+  function trackHeader() {
+    const header = document.querySelector(".site-header");
+    if (!header || typeof ResizeObserver !== "function") return;
+    new ResizeObserver(() => {
+      document.documentElement.style.setProperty("--header-h", header.offsetHeight + "px");
+    }).observe(header);
+  }
+
   // On a narrow screen, the links, the search box and the settings sit
   // behind the menu button (see style.css). Escape closes them again.
   function initMenu() {
@@ -1448,6 +1458,7 @@
   App.start = async function (init) {
     initPreferences();
     initMenu();
+    trackHeader();
     App.onRender(() => {
       const footer = document.getElementById("generated");
       if (footer && footer.dataset.date) {

@@ -102,7 +102,7 @@
         </label>
       </div>
       <dl id="tiles" class="tiles">
-        <div class="tile tile-hero tile-wide"><dt data-i18n="stat.rate">Pass rate</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
+        <div class="tile tile-hero tile-wide"><dt data-i18n="stat.rate">Pass rate</dt><dd class="skel-text"><span class="tile-value"><span class="skel-from">00<span class="decimals">.000%</span> → </span>00<span class="decimals">.000%</span></span><span class="tile-note">+0.000 <span data-i18n="points">pts</span></span></dd></div>
         <div class="tile"><dt data-i18n="stat.passed">Passed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
         <div class="tile"><dt data-i18n="stat.failed">Failed</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
         <div class="tile"><dt data-i18n="stat.skipped">Skipped</dt><dd><span class="tile-value">&nbsp;</span></dd></div>
@@ -128,7 +128,7 @@
 
     <section data-app aria-labelledby="h-units">
       <h2 id="h-units" data-i18n="units.h2">Checks</h2>
-      <details id="units-details">
+      <details id="units-details" open>
       <summary data-i18n="units.show">Show checks</summary>
       <p class="muted" data-i18n="units.source">Each check's name links to its test in aws/aws-emulator-evaluation-suite: the Python script of a behavioral check, or the recorded steps of a wire check.</p>
       <div class="controls">
@@ -143,7 +143,7 @@
         </label>
         <span id="units-count" class="muted"></span>
       </div>
-      <div id="units"></div>
+      <div id="units" class="skel skel-list"></div>
       </details>
     </section>
 
@@ -152,7 +152,7 @@
         <h2 id="h-ops" data-i18n="ops.h2">Operations</h2>
         <span id="ops-hint"></span>
       </div>
-      <div id="ops" class="skel skel-table"></div>
+      <div id="ops" class="skel skel-closed"></div>
     </section>
   </main>
 
