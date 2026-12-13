@@ -11,6 +11,9 @@
   // What the suite says each check does, and the operations it calls
   // (App.loadAbout), once loaded.
   let about = null;
+  // The failure details of the latest version (App.loadDetails), once loaded:
+  // they say how each step of a failing wire check went.
+  let failures = null;
   let idx = 0;
   // The version compared with: the one chosen, or else the one before idx.
   // chosenBase is undefined while nothing is chosen, and null for "none".
@@ -195,52 +198,34 @@
   // all passed when the check did, and from the failure details of the latest
   // version when it failed.
   function stepOutline(unit, steps, state) {
-    const summary = el("summary", { text: App.t("about.steps", { n: App.num(steps.length) }) });
     const list = el("ol", { class: "steps" });
-    const note = el("p", { class: "muted" });
-    const plain = (known) => {
-      list.textContent = "";
-      steps.forEach((step, n) => {
-        if (n < known) return;
-        list.append(stepItem(PHASES[step[0]] || "other", step.slice(1), state === "p" ? "p" : undefined));
-      });
-    };
-    const box = el("details", { class: "about-steps" }, summary, list, note);
-    note.hidden = true;
-    plain(0);
-    if (state !== "f") return box;
-    if (idx !== App.latest) {
-      note.textContent = App.t("about.stepsLatest");
-      note.hidden = false;
-      return box;
-    }
-    box.addEventListener("toggle", async () => {
-      if (!box.open || box.dataset.filled) return;
-      box.dataset.filled = "1";
-      try {
-        const d = (await App.loadDetails(slug)).d[unit.id];
-        if (!d || !d.steps || !d.steps.length) return;
-        // The details hold the steps as they ran; a long check keeps its first ones.
-        list.textContent = "";
-        for (const [phase, operation, outcome, mismatch] of d.steps) {
-          list.append(stepItem(phase, operation, outcome, mismatch));
-        }
-        const total = d.ts || d.steps.length;
-        if (total > d.steps.length) {
-          steps.slice(d.steps.length).forEach((step) =>
-            list.append(stepItem(PHASES[step[0]] || "other", step.slice(1), undefined)));
-          note.textContent = App.t("about.stepsCut", { n: App.num(d.steps.length) });
-          note.hidden = false;
-        }
-        const failed = d.steps.filter((step) => step[2] !== "p").length;
-        summary.textContent = App.t("about.stepsFailed", { n: App.num(total), fail: App.num(failed) });
-      } catch (error) {
-        console.error(error);
-        note.textContent = App.t("error.load");
+    const note = el("p", { class: "muted", hidden: true });
+    let label = App.t("about.steps", { n: App.num(steps.length) });
+    const d = state === "f" && idx === App.latest && failures ? failures.d[unit.id] : null;
+    if (d && d.steps && d.steps.length) {
+      // The details hold the steps as they ran; a long check keeps its first ones.
+      for (const [phase, operation, outcome, mismatch] of d.steps) {
+        list.append(stepItem(phase, operation, outcome, mismatch));
+      }
+      const total = d.ts || d.steps.length;
+      if (total > d.steps.length) {
+        steps.slice(d.steps.length).forEach((step) =>
+          list.append(stepItem(PHASES[step[0]] || "other", step.slice(1), undefined)));
+        note.textContent = App.t("about.stepsCut", { n: App.num(d.steps.length) });
         note.hidden = false;
       }
-    });
-    return box;
+      const failed = d.steps.filter((step) => step[2] !== "p").length;
+      label = App.t("about.stepsFailed", { n: App.num(total), fail: App.num(failed) });
+    } else {
+      for (const step of steps) {
+        list.append(stepItem(PHASES[step[0]] || "other", step.slice(1), state === "p" ? "p" : undefined));
+      }
+      if (state === "f" && idx !== App.latest) {
+        note.textContent = App.t("about.stepsLatest");
+        note.hidden = false;
+      }
+    }
+    return el("details", { class: "about-steps" }, el("summary", { text: label }), list, note);
   }
 
   // The scenario goes into the check's cell once the file is in.
@@ -474,7 +459,12 @@
     if (chosenBase !== undefined) modeValue.diff = "changed";
     data = await App.loadService(slug);
     // The scenarios are not needed to draw the page, so they follow it.
-    App.loadAbout(slug).then((doc) => {
+    // The details are small, and say from the start which steps failed.
+    Promise.all([App.loadAbout(slug), App.loadDetails(slug).catch((error) => {
+      console.error(error);
+      return null;
+    })]).then(([doc, extra]) => {
+      failures = extra;
       about = doc && doc.c ? doc : { ops: [], c: {} };
       renderOpFilter();
       if (op) renderUnits(false);
