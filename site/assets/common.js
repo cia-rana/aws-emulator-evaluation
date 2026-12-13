@@ -1063,6 +1063,21 @@
     return el("div", { class: "table-wrap", role: "region", "aria-label": label, tabindex: "0" }, table);
   };
 
+  /**
+   * Replaces what target holds with nodes. With keep, a table drawn again
+   * for another version stays scrolled where the reader left it.
+   */
+  App.replaceKeepingScroll = function (target, nodes, keep) {
+    const old = target.querySelector(".table-wrap");
+    const at = keep && old ? [old.scrollTop, old.scrollLeft] : null;
+    target.replaceChildren(...nodes);
+    const wrap = target.querySelector(".table-wrap");
+    if (at && wrap) {
+      wrap.scrollTop = at[0];
+      wrap.scrollLeft = at[1];
+    }
+  };
+
   // ---------------------------------------------------------------- trend chart
 
   /**

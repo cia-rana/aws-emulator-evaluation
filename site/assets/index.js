@@ -125,12 +125,13 @@
     }
 
     const target = $("services");
-    target.textContent = "";
     if (visible.length === 0) {
-      target.append(el("p", { class: "muted", text: App.t("services.empty") }));
+      target.replaceChildren(el("p", { class: "muted", text: App.t("services.empty") }));
       return;
     }
-    target.append(App.table({
+    // Drawn again for another version (announce is false), the list keeps
+    // its place; a new filter starts it from the top.
+    App.replaceKeepingScroll(target, [App.table({
       caption: App.t("services.caption", { tag }),
       rowHeader: "slug",
       state: sort,
@@ -154,7 +155,7 @@
         { key: "total", label: App.t("col.total"), num: true, value: (r) => r.total,
           cell: (r) => App.num(r.total) },
       ],
-    }));
+    })], !announce);
   }
 
   App.start(async () => {

@@ -21,6 +21,7 @@
   let base = null;
   let announceTimer = null;
   let op = ""; // the operation the checks are filtered by, as "<service>:<name>"
+  let unitsShown = 0; // how many checks the list shows
   // Filter values are remembered separately for the plain and the comparison view.
   const modeValue = { plain: "all", diff: "all" };
 
@@ -367,9 +368,8 @@
     }
 
     const target = $("units");
-    target.textContent = "";
     if (rows.length === 0) {
-      target.append(el("p", { class: "muted", text: App.t("units.empty") }));
+      target.replaceChildren(el("p", { class: "muted", text: App.t("units.empty") }));
       return;
     }
 
@@ -407,12 +407,17 @@
         cells.push(el("td", {}, relatedLinks(row.unit, tag)));
         tbody.append(el("tr", {}, cells));
       }
+      unitsShown = shown;
       const left = rows.length - shown;
       more.hidden = left === 0;
       more.textContent = App.t("units.more", { n: App.num(Math.min(left, PAGE)) });
     }
+    // Drawn again for another version (announce is false), the list shows as
+    // many checks as before and keeps its place; a new filter starts afresh.
+    const want = announce ? 0 : unitsShown;
     append();
-    target.append(more, App.scrollable(table, caption));
+    while (shown < Math.min(want, rows.length)) append();
+    App.replaceKeepingScroll(target, [more, App.scrollable(table, caption)], !announce);
   }
 
   function callsOp(id, n) {
