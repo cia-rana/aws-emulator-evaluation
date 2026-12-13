@@ -67,7 +67,6 @@
         p: b[0] - a[0], f: b[1] - a[1],
         fixed: changes ? (changes.get(svc.slug) || { fixed: 0 }).fixed : null,
         regressed: changes ? (changes.get(svc.slug) || { regressed: 0 }).regressed : null,
-        total: b[0] + b[1] + b[2] - a[0] - a[1] - a[2],
       };
     });
     const caption = App.t("diff.services.caption", { from: fromTag, to: toTag });
@@ -90,8 +89,6 @@
           cell: (r) => App.signed(r.p) },
         { key: "f", label: App.t("col.delta.failed"), num: true, value: (r) => r.f,
           cell: (r) => App.signed(r.f) },
-        { key: "total", label: App.t("col.delta.total"), num: true, value: (r) => r.total,
-          cell: (r) => App.signed(r.total) },
         { key: "link", label: App.t("col.details"), sortable: false, value: () => 0,
           cell: (r) => el("a", {
             href: App.href("service.html", { s: r.slug, v: toTag, base: fromTag }),
