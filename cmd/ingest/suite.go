@@ -1,12 +1,16 @@
 package main
 
 import (
+	"archive/tar"
 	"bufio"
 	"bytes"
+	"compress/gzip"
 	"encoding/json"
 	"fmt"
+	"io"
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // The checks are the fidelity tests of aws/aws-emulator-evaluation-suite: a
@@ -143,4 +147,199 @@ func longPath(id, kind, short string) string {
 		return ""
 	}
 	return "wire/" + dir + "/" + id[cut:] + ".json"
+}
+
+// About is what the suite says a check does: the sentence that states its
+// scenario (the task of a wire check, the docstring of a behavioral check's
+// run function) and, for a wire check, its steps in order, each as a phase
+// code (s: setup, t: task, d: teardown, o: other) followed by the operation,
+// which is "<service>:<operation>" when the step calls another service than
+// the check's own.
+type About struct {
+	Text  string
+	Steps []string
+}
+
+// aboutOut is an About as the pages read it, in data/about/<slug>.json.
+type aboutOut struct {
+	X string   `json:"x"`
+	S []string `json:"s,omitempty"`
+}
+
+const (
+	maxAboutText  = 1500     // characters of a scenario kept
+	maxSuiteFile  = 16 << 20 // bytes read of one file of the suite
+	maxAboutSteps = 400      // steps kept of one wire check
+)
+
+var suiteOperation = regexp.MustCompile(`^[A-Za-z0-9_.-]{1,100}$`)
+
+// fetchAbout reads the scenarios of the checks in paths (id to file) from an
+// archive of the suite at a commit. Nothing of the archive is written to disk.
+func fetchAbout(repo, sha string, paths map[string]string) (map[string]*About, error) {
+	if !suiteRepoPattern.MatchString(repo) || !suiteCommit.MatchString(sha) {
+		return nil, fmt.Errorf("unexpected repository %q or commit %q", repo, sha)
+	}
+	body, err := httpGet("https://codeload.github.com/"+repo+"/tar.gz/"+sha, "", false)
+	if err != nil {
+		return nil, err
+	}
+	return readAbout(body, paths)
+}
+
+func readAbout(archive []byte, paths map[string]string) (map[string]*About, error) {
+	ids := map[string][]string{}
+	for id, path := range paths {
+		ids[path] = append(ids[path], id)
+	}
+	zr, err := gzip.NewReader(bytes.NewReader(archive))
+	if err != nil {
+		return nil, err
+	}
+	defer zr.Close()
+	tr := tar.NewReader(zr)
+	out := map[string]*About{}
+	for {
+		hdr, err := tr.Next()
+		if err == io.EOF {
+			break
+		}
+		if err != nil {
+			return nil, err
+		}
+		if hdr.Typeflag != tar.TypeReg {
+			continue
+		}
+		// Every name starts with the archive's own folder.
+		_, rel, ok := strings.Cut(hdr.Name, "/")
+		if !ok || len(ids[rel]) == 0 {
+			continue
+		}
+		content, err := io.ReadAll(io.LimitReader(tr, maxSuiteFile))
+		if err != nil {
+			return nil, err
+		}
+		var about *About
+		if strings.HasSuffix(rel, ".json") {
+			about = wireAbout(content)
+		} else {
+			about = behavioralAbout(content)
+		}
+		if about == nil {
+			continue
+		}
+		for _, id := range ids[rel] {
+			out[id] = about
+		}
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("the suite's archive describes no checks")
+	}
+	return out, nil
+}
+
+func wireAbout(content []byte) *About {
+	var doc struct {
+		Task     string `json:"task"`
+		Metadata struct {
+			Service string `json:"service"`
+		} `json:"metadata"`
+		Steps []struct {
+			Phase     string `json:"phase"`
+			Service   string `json:"service"`
+			Operation string `json:"operation"`
+		} `json:"steps"`
+	}
+	if json.Unmarshal(content, &doc) != nil {
+		return nil
+	}
+	about := &About{Text: cleanText(doc.Task)}
+	for _, step := range doc.Steps {
+		if len(about.Steps) == maxAboutSteps {
+			break
+		}
+		if !suiteOperation.MatchString(step.Operation) {
+			continue
+		}
+		code := "o"
+		switch step.Phase {
+		case "setup":
+			code = "s"
+		case "task":
+			code = "t"
+		case "teardown":
+			code = "d"
+		}
+		op := step.Operation
+		if step.Service != "" && step.Service != doc.Metadata.Service && suiteOperation.MatchString(step.Service) {
+			op = step.Service + ":" + op
+		}
+		about.Steps = append(about.Steps, code+op)
+	}
+	if about.Text == "" && len(about.Steps) == 0 {
+		return nil
+	}
+	return about
+}
+
+// behavioralAbout takes the docstring of the check's run function: the
+// file's own docstring is only the check's name.
+func behavioralAbout(content []byte) *About {
+	src := string(content)
+	start := strings.Index(src, "\ndef run(")
+	if start < 0 {
+		return nil
+	}
+	src = src[start:]
+	// The docstring is the first statement of the body, after the signature.
+	colon := strings.Index(src, ":\n")
+	if colon < 0 {
+		return nil
+	}
+	body := strings.TrimLeft(src[colon+2:], " \t\r\n")
+	for _, quote := range []string{`"""`, `'''`} {
+		if rest, ok := strings.CutPrefix(body, quote); ok {
+			if text, _, ok := strings.Cut(rest, quote); ok {
+				if text = cleanText(text); text != "" {
+					return &About{Text: text}
+				}
+			}
+		}
+	}
+	return nil
+}
+
+// cleanText puts a text on one line, without control characters, and cuts
+// it short when it is very long.
+func cleanText(text string) string {
+	text = strings.Join(strings.FieldsFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsControl(r)
+	}), " ")
+	if runes := []rune(text); len(runes) > maxAboutText {
+		text = strings.TrimSpace(string(runes[:maxAboutText-1])) + "…"
+	}
+	return text
+}
+
+// applyAbout gives every check the scenario read for it. A check whose file
+// says nothing gets an empty one, so that its file is not read again until
+// the suite changes; a check without a file gets none.
+func applyAbout(state *State, about map[string]*About) {
+	for id, unit := range state.Units {
+		unit.About = about[id]
+		if unit.About == nil && unit.Path != "-" {
+			unit.About = &About{}
+		}
+	}
+}
+
+// needsAbout is whether a check named in the suite lacks its scenario, as
+// when the suite gained checks since its archive was read.
+func needsAbout(state *State) bool {
+	for _, unit := range state.Units {
+		if unit.About == nil && unit.Path != "-" && unit.lastCode() != absent {
+			return true
+		}
+	}
+	return false
 }

@@ -8,6 +8,7 @@
   let slug = "";
   let summary = null; // the service's entry in index.json
   let data = null; // the checks of the service (App.loadService)
+  let about = null; // what the suite says each check does (App.loadAbout), once loaded
   let idx = 0;
   // The version compared with: the one chosen, or else the one before idx.
   // chosenBase is undefined while nothing is chosen, and null for "none".
@@ -284,10 +285,6 @@
         { key: "failed", label: App.t("col.stepsFailed"), num: true, value: (r) => r.failed,
           cell: (r) => (r.failed === 0 ? App.num(r.failed) : stepsLink(r.name, "f", App.num(r.failed),
             App.t("ops.steps.link.f", { n: App.num(r.failed), op: r.name }))) },
-        { key: "rate", label: App.t("col.rate"), num: true,
-          value: (r) => App.rate(r.passed, r.failed, 0),
-          cell: (r) => el("span", { class: "rate-cell" }, App.bar(r.passed, r.failed, 0),
-            el("span", { class: "pct", text: App.pctShort(App.rate(r.passed, r.failed, 0)) })) },
       ],
     });
     return el("div", {},
@@ -334,11 +331,45 @@
         { s: other, v: idx === App.latest ? null : tag }), text: other }))));
   }
 
+  // A scenario as the suite words it, in English, with its references as links.
+  function scenario(text) {
+    const node = el("p", { class: "about", lang: "en" });
+    for (const part of text.split(/(https:\/\/[^\s"'<>]+)/)) {
+      const match = /^(https:\/\/[^\s"'<>]+?)([.,;:)]*)$/.exec(part);
+      if (!match) {
+        node.append(part);
+        continue;
+      }
+      node.append(el("a", { href: match[1] }, match[1]), match[2]);
+    }
+    return node;
+  }
+
+  // A wire check's steps in order: the phase and the operation of each.
+  function stepOutline(steps) {
+    const PHASES = { s: "phase.setup", t: "phase.task", d: "phase.teardown", o: "phase.other" };
+    return el("details", { class: "about-steps" },
+      el("summary", { text: App.t("about.steps", { n: App.num(steps.length) }) }),
+      el("ol", { class: "steps" }, steps.map((step) => el("li", {},
+        el("span", { class: "muted", text: App.t(PHASES[step[0]] || "phase.other") }), " ",
+        el("code", { text: step.slice(1) })))));
+  }
+
+  // The scenario goes into the check's cell once the file is in.
+  function fillAbout(holder) {
+    const entry = about && about[holder.dataset.id];
+    if (!entry || holder.childNodes.length) return;
+    if (entry.x) holder.append(scenario(entry.x));
+    if (entry.s && entry.s.length) holder.append(stepOutline(entry.s));
+  }
+
   function checkCell(unit, state) {
     // The name leads to the check's test in the evaluation suite.
     const name = el("code", { class: "check-id", text: unit.id });
     const url = App.suiteUrl(unit);
-    const cell = [url ? el("a", { href: url }, name) : name];
+    const holder = el("div", { class: "about-holder", "data-id": unit.id });
+    fillAbout(holder);
+    const cell = [url ? el("a", { href: url }, name) : name, holder];
     // Details exist for the latest version only, and only for checks that did not pass.
     // Behavioral failures carry nothing beyond their name, so they get no expander.
     const hasDetail = (state === "f" && unit.k === "w") || state === "s";
@@ -498,6 +529,11 @@
     // Asked for a comparison (as from the comparison page): list what changed.
     if (chosenBase !== undefined) modeValue.diff = "changed";
     data = await App.loadService(slug);
+    // The scenarios are not needed to draw the page, so they follow it.
+    App.loadAbout(slug).then((doc) => {
+      about = doc || {};
+      document.querySelectorAll("#units .about-holder").forEach(fillAbout);
+    }, (error) => console.error(error));
     // The service's own history is computed from its checks, so this page
     // never needs the site-wide history file.
     summary = Object.assign({}, summary, { t: App.timelineOf(data.units) });

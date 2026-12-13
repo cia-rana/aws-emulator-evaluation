@@ -98,7 +98,7 @@ const (
 	absent = "-"
 )
 
-var allowedURLPrefixes = []string{"https://api.github.com/", "https://github.com/", "https://raw.githubusercontent.com/"}
+var allowedURLPrefixes = []string{"https://api.github.com/", "https://github.com/", "https://raw.githubusercontent.com/", "https://codeload.github.com/"}
 
 func logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
@@ -224,6 +224,7 @@ type Unit struct {
 	T        []Point
 	Detail   *Detail // for the latest version, when it did not pass
 	Path     string  // the check's file in the evaluation suite at State.Suite
+	About    *About  // what the suite says the check does, at State.Suite
 }
 
 func (u *Unit) lastCode() string {
@@ -289,11 +290,13 @@ type summaryService struct {
 	Slug string `json:"slug"`
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	// H, DH and SH are content hashes of the service, detail and step files.
-	// The site puts them in the URL, so an unchanged file is never downloaded twice.
+	// H, DH, SH and AH are content hashes of the service, detail, step and
+	// scenario files. The site puts them in the URL, so an unchanged file is
+	// never downloaded twice.
 	H  string   `json:"h"`
 	DH string   `json:"dh"`
 	SH string   `json:"sh"`
+	AH string   `json:"ah,omitempty"`
 	T  [][4]int `json:"t"`
 }
 
@@ -317,6 +320,7 @@ type indexService struct {
 	H    string `json:"h"`
 	DH   string `json:"dh"`
 	SH   string `json:"sh"`
+	AH   string `json:"ah,omitempty"`
 	// BH and TH are the hashes of the base and tail (see splitService), which
 	// together hold what the file named by H holds.
 	BH string `json:"bh"`
@@ -794,11 +798,19 @@ func loadState(dataDir string) (*State, error) {
 		if len(steps.Ops) > 0 {
 			state.Steps[svc.ID] = steps.Ops
 		}
+		var about map[string]aboutOut
+		err = readJSON(filepath.Join(dataDir, "about", svc.Slug+".json"), &about)
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
 		for _, u := range doc.Units {
 			if _, ok := state.Units[u.ID]; ok {
 				continue
 			}
 			unit := &Unit{Kind: u.K, T: u.T, Detail: details.D[u.ID], Path: u.P}
+			if a, ok := about[u.ID]; ok {
+				unit.About = &About{Text: a.X, Steps: a.S}
+			}
 			for _, slug := range u.S {
 				sid, ok := slugToID[slug]
 				if !ok {
@@ -951,6 +963,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 
 	services := map[string]*serviceDoc{}
 	details := map[string]*detailDoc{}
+	abouts := map[string]map[string]aboutOut{}
 	for sid := range timelines {
 		head := serviceDoc{Slug: state.Slugs[sid], ID: sid, Name: serviceName(sid), Units: []unitOut{}}
 		services[sid] = &head
@@ -959,6 +972,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 			ops = []OpCount{}
 		}
 		details[sid] = &detailDoc{Ops: ops, D: map[string]*Detail{}}
+		abouts[sid] = map[string]aboutOut{}
 	}
 	var searchEntries [][]string
 	for _, id := range ids {
@@ -974,6 +988,9 @@ func saveState(state *State, dataDir string, now time.Time) error {
 			services[sid].Units = append(services[sid].Units, out)
 			if unit.Detail != nil {
 				details[sid].D[id] = unit.Detail
+			}
+			if unit.About != nil {
+				abouts[sid][id] = aboutOut{X: unit.About.Text, S: unit.About.Steps}
 			}
 		}
 	}
@@ -1029,12 +1046,17 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		if err != nil {
 			return err
 		}
+		aboutHash, err := writeJSON(filepath.Join(dataDir, "about", name), abouts[sid])
+		if err != nil {
+			return err
+		}
 		summary.Services = append(summary.Services, summaryService{
-			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, T: timelines[sid],
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, AH: aboutHash,
+			T: timelines[sid],
 		})
 		last := timelines[sid][len(timelines[sid])-1]
 		index.Services = append(index.Services, indexService{
-			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash,
+			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, AH: aboutHash,
 			BH: baseHash, TH: tailHash, N: number[sid],
 			P: last[1], F: last[2], S: last[3],
 		})
@@ -1045,7 +1067,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 			return err
 		}
 	}
-	for _, dir := range []string{"services", "base", "tail", "details", "steps"} {
+	for _, dir := range []string{"services", "base", "tail", "details", "steps", "about"} {
 		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
 			return err
 		}
@@ -1731,7 +1753,7 @@ func run() error {
 	truncate(state, *maxVersions)
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
-	stored := []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs", "cards"}
+	stored := []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs", "cards", "about"}
 	for _, name := range stored {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
@@ -1754,8 +1776,20 @@ func run() error {
 				return fmt.Errorf("suite: %w", err)
 			}
 			logf("suite %s names %d checks", sha, len(paths))
-			changed = changed || sha != state.Suite
+			moved := sha != state.Suite
+			changed = changed || moved
 			applySuite(state, sha, paths)
+			// The scenarios are in the files themselves, so the whole suite is
+			// read (about 75 MB), but only when it has changed.
+			if moved || needsAbout(state) {
+				about, err := fetchAbout(*suiteRepo, sha, paths)
+				if err != nil {
+					return fmt.Errorf("suite: %w", err)
+				}
+				logf("suite %s describes %d checks", sha, len(about))
+				applyAbout(state, about)
+				changed = true
+			}
 		}
 	}
 	_, statErr := os.Stat(filepath.Join(*dataDir, "versions.json"))

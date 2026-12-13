@@ -191,7 +191,7 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 		"gone": {"s3"}, "new": {"s3"},
 	})
 	sort.Strings(names)
-	eq(t, names, []string{"base/dynamodb.json", "base/s3.json", "card.png", "cards/v1.png", "cards/v2.png", "cards/v3.png", "details/dynamodb.json", "details/s3.json",
+	eq(t, names, []string{"about/dynamodb.json", "about/s3.json", "base/dynamodb.json", "base/s3.json", "card.png", "cards/v1.png", "cards/v2.png", "cards/v3.png", "details/dynamodb.json", "details/s3.json",
 		"history/0.json", "index.json", "pairs/v2.json", "pairs/v3.json",
 		"services/dynamodb.json", "services/s3.json", "steps/dynamodb.json", "steps/s3.json",
 		"summary.json", "svcpairs/v2.json", "svcpairs/v3.json", "tail/dynamodb.json", "tail/s3.json", "versions.json"})

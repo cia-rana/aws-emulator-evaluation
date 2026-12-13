@@ -689,6 +689,11 @@
   App.loadDetails = (slug) => loadHashed("details", "dh", slug);
   /** Which steps of which checks call each operation; fetched when an operation is opened. */
   App.loadSteps = (slug) => loadHashed("steps", "sh", slug);
+  /** What the evaluation suite says each check does; none in older data. */
+  App.loadAbout = (slug) => {
+    const svc = App.services.find((s) => s.slug === slug);
+    return svc && svc.ah ? loadHashed("about", "ah", slug) : Promise.resolve({});
+  };
 
   /**
    * The file of a check in the evaluation suite: the Python test of a
