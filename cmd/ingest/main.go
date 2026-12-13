@@ -13,7 +13,6 @@
 //	data/summary.json           per-service pass/fail/skipped change points
 //	data/services/<slug>.json   per-service checks with outcome change points
 //	data/details/<slug>.json    failure details and per-operation step counts
-//	data/issues/<slug>.json     issue files of aws/aws-emulator that name the checks
 //	data/steps/<slug>.json      which steps of which checks call each operation
 //	data/base/<slug>.json       the service's checks up to the last complete
 //	                            serviceBlock versions; changes once per block
@@ -67,7 +66,7 @@ const (
 	fileFailBytes = 90 << 20
 
 	// Release assets come from a repository this project does not control.
-	maxDownloadBytes = 64 << 20
+	maxDownloadBytes = 256 << 20
 	maxUnpackedBytes = 512 << 20
 
 	// A release whose score asset is not attached yet is waited for this long
@@ -99,7 +98,7 @@ const (
 	absent = "-"
 )
 
-var allowedURLPrefixes = []string{"https://api.github.com/", "https://github.com/"}
+var allowedURLPrefixes = []string{"https://api.github.com/", "https://github.com/", "https://raw.githubusercontent.com/"}
 
 func logf(format string, args ...any) {
 	fmt.Fprintf(os.Stderr, format+"\n", args...)
@@ -224,6 +223,7 @@ type Unit struct {
 	Services []string // service ids
 	T        []Point
 	Detail   *Detail // for the latest version, when it did not pass
+	Path     string  // the check's file in the evaluation suite at State.Suite
 }
 
 func (u *Unit) lastCode() string {
@@ -249,8 +249,8 @@ type State struct {
 	Ops      map[string][]OpCount // service id -> operations of the latest version
 	// Steps: service id -> operation -> checks calling it, in the latest version.
 	Steps map[string]map[string][]StepRow
-	// Issues are not stored; nil leaves the checks without links to them.
-	Issues *Issues
+	// Suite is the commit of the evaluation suite that Unit.Path refers to.
+	Suite string
 }
 
 func newState() *State {
@@ -303,6 +303,7 @@ type summaryDoc struct {
 	Schema   int              `json:"schema"`
 	Versions []Version        `json:"versions"`
 	Services []summaryService `json:"services"`
+	Suite    string           `json:"suite,omitempty"`
 }
 
 // indexDoc is all that the overview and a service page need to start: the
@@ -316,8 +317,6 @@ type indexService struct {
 	H    string `json:"h"`
 	DH   string `json:"dh"`
 	SH   string `json:"sh"`
-	// IH is the hash of the issue file, or empty when there is none.
-	IH string `json:"ih,omitempty"`
 	// BH and TH are the hashes of the base and tail (see splitService), which
 	// together hold what the file named by H holds.
 	BH string `json:"bh"`
@@ -343,6 +342,8 @@ type indexDoc struct {
 	// HistoryBig is the same for the files of HistoryBlock versions.
 	HistoryBig   []string `json:"historyBig"`
 	HistoryBlock int      `json:"historyBlock"`
+	// Suite is the commit of the evaluation suite that the checks' files are at.
+	Suite string `json:"suite,omitempty"`
 }
 
 // searchDoc lists checks as [name, service slug, more service slugs...].
@@ -630,6 +631,8 @@ type unitOut struct {
 	K  string   `json:"k"`
 	S  []string `json:"s"`
 	T  []Point  `json:"t"`
+	// P is the check's file in the evaluation suite, at indexDoc.Suite.
+	P string `json:"p,omitempty"`
 }
 
 type serviceDoc struct {
@@ -764,6 +767,7 @@ func loadState(dataDir string) (*State, error) {
 		return state, nil
 	}
 	state.Versions = summary.Versions
+	state.Suite = summary.Suite
 	slugToID := map[string]string{}
 	for _, svc := range summary.Services {
 		state.Slugs[svc.ID] = svc.Slug
@@ -794,7 +798,7 @@ func loadState(dataDir string) (*State, error) {
 			if _, ok := state.Units[u.ID]; ok {
 				continue
 			}
-			unit := &Unit{Kind: u.K, T: u.T, Detail: details.D[u.ID]}
+			unit := &Unit{Kind: u.K, T: u.T, Detail: details.D[u.ID], Path: u.P}
 			for _, slug := range u.S {
 				sid, ok := slugToID[slug]
 				if !ok {
@@ -959,7 +963,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	var searchEntries [][]string
 	for _, id := range ids {
 		unit := state.Units[id]
-		out := unitOut{ID: id, K: unit.Kind, T: unit.T, S: make([]string, len(unit.Services))}
+		out := unitOut{ID: id, K: unit.Kind, T: unit.T, S: make([]string, len(unit.Services)), P: unit.Path}
 		for i, sid := range unit.Services {
 			out.S[i] = state.Slugs[sid]
 		}
@@ -980,7 +984,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	}
 	sort.Slice(sids, func(i, j int) bool { return state.Slugs[sids[i]] < state.Slugs[sids[j]] })
 
-	summary := summaryDoc{Schema: dataSchema, Versions: state.Versions, Services: []summaryService{}}
+	summary := summaryDoc{Schema: dataSchema, Versions: state.Versions, Services: []summaryService{}, Suite: state.Suite}
 	if summary.Versions == nil {
 		summary.Versions = []Version{}
 	}
@@ -989,7 +993,7 @@ func saveState(state *State, dataDir string, now time.Time) error {
 	for n, sid := range order {
 		number[sid] = n
 	}
-	index := indexDoc{Schema: dataSchema, Services: []indexService{}}
+	index := indexDoc{Schema: dataSchema, Services: []indexService{}, Suite: state.Suite}
 	wanted := map[string]bool{}
 	// The start of the block the latest version is in.
 	splitAt := 0
@@ -1025,36 +1029,17 @@ func saveState(state *State, dataDir string, now time.Time) error {
 		if err != nil {
 			return err
 		}
-		issueHash := ""
-		if state.Issues != nil {
-			units := make([]string, len(doc.Units))
-			for i, unit := range doc.Units {
-				units[i] = unit.ID
-			}
-			if issueHash, err = writeJSON(filepath.Join(dataDir, "issues", name), state.Issues.forUnits(units)); err != nil {
-				return err
-			}
-		}
 		summary.Services = append(summary.Services, summaryService{
 			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash, T: timelines[sid],
 		})
 		last := timelines[sid][len(timelines[sid])-1]
 		index.Services = append(index.Services, indexService{
 			Slug: doc.Slug, ID: sid, Name: doc.Name, H: hash, DH: detailHash, SH: stepHash,
-			IH: issueHash, BH: baseHash, TH: tailHash, N: number[sid],
+			BH: baseHash, TH: tailHash, N: number[sid],
 			P: last[1], F: last[2], S: last[3],
 		})
 	}
-	if state.Issues == nil {
-		if err := os.RemoveAll(filepath.Join(dataDir, "issues")); err != nil {
-			return err
-		}
-	}
-	dirs := []string{"services", "base", "tail", "details", "steps"}
-	if state.Issues != nil {
-		dirs = append(dirs, "issues")
-	}
-	for _, dir := range dirs {
+	for _, dir := range []string{"services", "base", "tail", "details", "steps"} {
 		if err := os.MkdirAll(filepath.Join(dataDir, dir), 0o755); err != nil {
 			return err
 		}
@@ -1677,7 +1662,7 @@ func run() error {
 	sitemap := flag.String("sitemap", "", "write a sitemap to this file (needs -site-url)")
 	siteURL := flag.String("site-url", "", "public URL of the site, for the sitemap and the pages to share")
 	flag.StringVar(&pngOptimizer, "png-optimizer", "", "oxipng, to store new pictures in fewer bytes")
-	issuesRepo := flag.String("issues-repo", "", "repository whose issues/ folder explains the checks, such as https://github.com/aws/aws-emulator.git")
+	suiteRepo := flag.String("suite-repo", "", "evaluation suite whose files the checks link to, such as "+suiteRepoName)
 	shareDir := flag.String("share-dir", "", "write a page to share per version, <tag>/index.html, to this directory (needs -site-url)")
 	flag.Parse()
 
@@ -1741,23 +1726,30 @@ func run() error {
 	changed := len(fresh) > 0 || *rebuild || before != len(state.Versions)
 	// Data stored by an older version of this command lacks newer files.
 	stored := []string{"versions.json", "index.json", "search/dict.json", "card.png", "steps", "history/0.json", "base", "pairs", "svcpairs", "cards"}
-	if *issuesRepo != "" {
-		stored = append(stored, "issues")
-	}
 	for _, name := range stored {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}
 	}
+	// The checks link to their files in the evaluation suite. The manifest is
+	// read again when the suite has moved on, or when new checks came in.
+	if *suiteRepo != "" && len(state.Versions) > 0 {
+		sha, err := suiteHead(*suiteRepo)
+		if err != nil {
+			return fmt.Errorf("suite: %w", err)
+		}
+		if sha != state.Suite || changed {
+			paths, err := fetchManifest(*suiteRepo, sha)
+			if err != nil {
+				return fmt.Errorf("suite: %w", err)
+			}
+			logf("suite %s names %d checks", sha, len(paths))
+			changed = changed || sha != state.Suite
+			applySuite(state, sha, paths)
+		}
+	}
 	_, statErr := os.Stat(filepath.Join(*dataDir, "versions.json"))
 	if changed || statErr != nil {
-		// The issues are read again only when the data is written anyway.
-		if *issuesRepo != "" && len(state.Versions) > 0 {
-			if state.Issues, err = fetchIssues(*issuesRepo); err != nil {
-				return fmt.Errorf("issues: %w", err)
-			}
-			logf("%d issue files at %s", len(state.Issues.Files), state.Issues.Commit)
-		}
 		if err := saveState(state, *dataDir, time.Now()); err != nil {
 			return err
 		}

@@ -352,6 +352,7 @@
     App.versions = blocks.concat([versions.tail]).flatMap(decodeVersions);
     // Each service has its latest totals (p, f, s); `t` is added by loadHistory.
     App.services = index.services;
+    App.suite = /^[0-9a-f]{40}$/.test(index.suite || "") ? index.suite : "";
     App.searchHashes = index.search || [];
     App.searchDictHash = index.searchDict || "";
     App.historyHashes = index.history || [];
@@ -676,10 +677,34 @@
   App.loadService = (slug) => loadHashed("services", "h", slug);
   /** Failure details and per-operation counts; only fetched when someone opens them. */
   App.loadDetails = (slug) => loadHashed("details", "dh", slug);
-  /** Issue files of aws/aws-emulator that name the service's checks; fetched when the checks are shown. */
-  App.loadIssues = (slug) => loadHashed("issues", "ih", slug);
   /** Which steps of which checks call each operation; fetched when an operation is opened. */
   App.loadSteps = (slug) => loadHashed("steps", "sh", slug);
+
+  /**
+   * The file of a check in the evaluation suite: the Python test of a
+   * behavioral check, or the recorded steps of a wire check.
+   */
+  App.suiteUrl = function (unit) {
+    const path = suitePath(unit.id, unit.k, unit.p || "");
+    if (!App.suite || !/^(behavioral|wire)(\/[A-Za-z0-9_][A-Za-z0-9_.-]*)+\.(py|json)$/.test(path || "") ||
+      path.includes("..")) return null;
+    return "https://github.com/aws/aws-emulator-evaluation-suite/blob/" + App.suite + "/" + path;
+  };
+
+  // The data has most paths in short; see shortPath in cmd/ingest/suite.go.
+  function suitePath(id, kind, short) {
+    if (short.includes("/")) return short;
+    if (short === "-") return "";
+    if (short === "") {
+      const dot = id.indexOf(".");
+      if (kind !== "b" || dot < 0) return "";
+      return "behavioral/" + id.slice(0, dot) + "/check_" + id.slice(dot + 1).replaceAll("-", "_") + ".py";
+    }
+    const colon = short.lastIndexOf(":");
+    const cut = Number(short.slice(colon + 1));
+    if (colon < 0 || !Number.isInteger(cut) || cut > id.length) return "";
+    return "wire/" + short.slice(0, colon) + "/" + id.slice(cut) + ".json";
+  }
 
   /** Index of the version named by a URL parameter, or the fallback. */
   App.versionParam = function (name, fallback) {

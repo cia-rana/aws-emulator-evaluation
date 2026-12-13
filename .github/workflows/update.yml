@@ -71,7 +71,7 @@ jobs:
         run: |
           site_url="https://${GITHUB_REPOSITORY_OWNER}.github.io/${GITHUB_REPOSITORY#*/}/"
           args=(-data-dir site/data -check-size site -sitemap site/sitemap.xml -site-url "$site_url"
-            -share-dir site/v -png-optimizer oxipng -issues-repo https://github.com/aws/aws-emulator.git)
+            -share-dir site/v -png-optimizer oxipng -suite-repo aws/aws-emulator-evaluation-suite)
           if [ "$REBUILD" = "true" ]; then args+=(-rebuild); fi
           if [[ "$MAX_VERSIONS" =~ ^[0-9]+$ ]]; then args+=(-max-versions "$MAX_VERSIONS"); fi
           go run ./cmd/ingest "${args[@]}"
