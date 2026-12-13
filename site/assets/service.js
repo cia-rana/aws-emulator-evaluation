@@ -67,10 +67,9 @@
     if (p + f + s === 0) {
       overall.append(el("p", { class: "muted", text: App.t("service.absent", { tag }) }));
     } else {
-      const bar = App.bar(p, f, s);
-      bar.classList.add("bar-large");
-      overall.append(bar, el("ul", { class: "legend" },
-        ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))));
+      // The service's history has a point wherever its counts changed.
+      const most = Math.max(...summary.t.map(([, a, b, c]) => a + b + c));
+      overall.append(...App.summaryBar(p, f, s, most));
     }
   }
 

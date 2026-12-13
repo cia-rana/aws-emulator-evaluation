@@ -50,12 +50,10 @@
 
     const overall = $("overall");
     overall.textContent = "";
-    const bar = App.bar(v.p, v.f, v.s);
-    bar.classList.add("bar-large");
+    const most = Math.max(...App.versions.map((x) => x.p + x.f + x.s));
+    const [bar, legend] = App.summaryBar(v.p, v.f, v.s, most);
     // Below the bar: the legend on the left, the release's details on the right.
-    overall.append(bar, el("div", { class: "summary-foot" },
-      el("ul", { class: "legend" }, ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code)))),
-      meta));
+    overall.append(bar, el("div", { class: "summary-foot" }, legend, meta));
   }
 
   // While the pointer is dragged over the chart, the summary and the list

@@ -838,6 +838,15 @@ main > section:first-of-type {
   background: var(--skip);
 }
 
+/* What a version has fewer checks than the most of any: the empty track. */
+.seg-rest {
+  background: none;
+}
+
+.bar-scaled {
+  box-shadow: inset 0 0 0 1px var(--border);
+}
+
 .summary-foot {
   display: flex;
   flex-wrap: wrap;
@@ -1278,6 +1287,10 @@ td details {
 
   .seg-s {
     background: Canvas;
+  }
+
+  .seg-rest {
+    background: none;
   }
 
   .badge-icon {

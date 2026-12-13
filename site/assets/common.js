@@ -877,7 +877,10 @@
   };
 
   /** Decorative stacked bar; callers put the same numbers next to it as text. */
-  App.bar = function (p, f, s) {
+  // With most, the bar is drawn on a scale of that many checks, so that
+  // its parts keep their length when other parts grow: a pass rate that
+  // fell while as many checks pass shows as a green part as long as before.
+  App.bar = function (p, f, s, most) {
     const total = p + f + s;
     const bar = el("span", {
       class: "bar",
@@ -890,7 +893,20 @@
         bar.append(el("span", { class: "seg " + cls, style: "flex-grow:" + value }));
       }
     }
+    if (most > total) {
+      bar.classList.add("bar-scaled");
+      bar.append(el("span", { class: "seg seg-rest", style: "flex-grow:" + (most - total) }));
+    }
     return bar;
+  };
+
+  // The bar of a summary, on the scale of the most checks of any version,
+  // and its legend.
+  App.summaryBar = function (p, f, s, most) {
+    const bar = App.bar(p, f, s, most);
+    bar.classList.add("bar-large");
+    return [bar, el("ul", { class: "legend" },
+      ...["p", "f", "s"].map((code) => el("li", {}, App.badge(code))))];
   };
 
   /**
