@@ -200,6 +200,26 @@ func TestIncrementalEqualsRebuild(t *testing.T) {
 	eq(t, []int{index.Services[0].M, index.Services[1].M}, []int{3, 3})
 }
 
+func TestLacksMost(t *testing.T) {
+	dir := t.TempDir()
+	if lacksMost(dir) {
+		t.Error("no index.json is not an old one")
+	}
+	write := func(body string) {
+		if err := os.WriteFile(filepath.Join(dir, "index.json"), []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(`{"services":[{"slug":"a","p":1,"f":0,"s":0}]}`)
+	if !lacksMost(dir) {
+		t.Error("an index.json without m was not noticed")
+	}
+	write(`{"services":[{"slug":"a","p":1,"f":0,"s":0,"m":2}]}`)
+	if lacksMost(dir) {
+		t.Error("an index.json with m was taken for an old one")
+	}
+}
+
 func TestMostChecks(t *testing.T) {
 	// The most of any version, not the latest: checks were removed since.
 	eq(t, mostChecks([][4]int{{0, 2, 0, 0}, {1, 4, 1, 1}, {2, 3, 0, 0}}), 6)

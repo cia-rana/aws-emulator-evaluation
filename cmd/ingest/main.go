@@ -1225,6 +1225,21 @@ func ingestScores(state *State, tag, publishedAt string, scores *rawScores) {
 	}
 }
 
+// lacksMost tells whether the stored index.json has a service without its
+// most checks, as one written before they were stored has.
+func lacksMost(dataDir string) bool {
+	var index indexDoc
+	if err := readJSON(filepath.Join(dataDir, "index.json"), &index); err != nil {
+		return false
+	}
+	for _, svc := range index.Services {
+		if svc.M == 0 && svc.P+svc.F+svc.S > 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // mostChecks is the most checks of any point of a service's history.
 func mostChecks(points [][4]int) int {
 	most := 0
@@ -1604,6 +1619,10 @@ func run() error {
 		if _, err := os.Stat(filepath.Join(*dataDir, name)); err != nil && len(state.Versions) > 0 {
 			changed = true
 		}
+	}
+	// index.json written before it named each service's most checks.
+	if lacksMost(*dataDir) {
+		changed = true
 	}
 	// Folders that earlier versions of this command wrote are removed now.
 	for _, dir := range []string{"issues", "steps"} {
