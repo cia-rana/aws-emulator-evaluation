@@ -5,7 +5,7 @@ name: Update site
 # deployed when there is nothing new.
 on:
   schedule:
-    - cron: "7,37 * * * *"
+    - cron: "0,15,30,45 * * * *"
   workflow_dispatch:
     inputs:
       rebuild:
