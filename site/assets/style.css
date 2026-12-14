@@ -774,9 +774,18 @@ main > section:first-of-type {
   width: 1.25rem;
   height: 1.25rem;
   border-radius: 50%;
-  font-size: 0.75rem;
-  font-weight: 700;
   line-height: 1;
+}
+
+.icon {
+  display: block;
+  width: 1em;
+  height: 1em;
+}
+
+.badge-icon .icon {
+  width: 0.8rem;
+  height: 0.8rem;
 }
 
 .badge-p .badge-icon {
@@ -1167,6 +1176,12 @@ td details {
 .step-mark {
   display: inline-block;
   width: 1.25em;
+  vertical-align: -0.1em;
+}
+
+.step-mark .icon {
+  width: 0.9em;
+  height: 0.9em;
 }
 
 .change-list {

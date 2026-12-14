@@ -205,7 +205,7 @@
     const bad = outcome !== undefined && outcome !== "p";
     const item = el("li", { class: bad ? "step-bad" : null });
     if (outcome !== undefined) {
-      item.append(el("span", { class: "step-mark", "aria-hidden": "true", text: bad ? "✕" : "✓" }),
+      item.append(el("span", { class: "step-mark", "aria-hidden": "true" }, App.icon(bad ? "f" : "p")),
         el("span", { class: "sr-only", text: App.t("step." + outcome) + ": " }));
     }
     item.append(el("span", { class: "muted", text: phaseName(phase) }), " ", el("code", { text: operation }));

@@ -911,14 +911,44 @@
 
   // ---------------------------------------------------------------- UI pieces
 
-  const ICONS = { p: "✓", f: "✕", s: "–", "-": "○" };
+  // The marks are drawn with straight strokes and sharp corners rather than
+  // typed as characters, so they look the same, and as crisp, in every font.
+  const ICON_PATHS = {
+    p: "M3.5 8.5 6.5 11.5 12.5 4.5",
+    f: "M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5",
+    s: "M4 8h8",
+  };
+
+  /** A decorative mark for a status code (p, f, s or -), in the text colour. */
+  App.icon = function (code) {
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(ns, "svg");
+    const attrs = {
+      class: "icon", viewBox: "0 0 16 16", "aria-hidden": "true", focusable: "false",
+      fill: "none", stroke: "currentColor", "stroke-width": "2.5",
+      "stroke-linecap": "square", "stroke-linejoin": "miter",
+    };
+    for (const k in attrs) svg.setAttribute(k, attrs[k]);
+    const shape = ICON_PATHS[code]
+      ? document.createElementNS(ns, "path")
+      : document.createElementNS(ns, "circle");
+    if (ICON_PATHS[code]) shape.setAttribute("d", ICON_PATHS[code]);
+    else {
+      shape.setAttribute("cx", "8");
+      shape.setAttribute("cy", "8");
+      shape.setAttribute("r", "4");
+      shape.setAttribute("stroke-width", "1.75");
+    }
+    svg.append(shape);
+    return svg;
+  };
 
   /** Status is always an icon plus words, never colour alone. */
   App.badge = function (code) {
     return el(
       "span",
       { class: "badge badge-" + (code === "-" ? "x" : code) },
-      el("span", { class: "badge-icon", "aria-hidden": "true", text: ICONS[code] }),
+      el("span", { class: "badge-icon", "aria-hidden": "true" }, App.icon(code)),
       App.t("status." + code)
     );
   };
