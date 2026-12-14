@@ -913,8 +913,10 @@
 
   // The marks are drawn with straight strokes and sharp corners rather than
   // typed as characters, so they look the same, and as crisp, in every font.
+  // Each is centred by its ink, not only by its box: the check sits a little
+  // high in its box, as its weight gathers at the bottom corner.
   const ICON_PATHS = {
-    p: "M3.5 8.5 6.5 11.5 12.5 4.5",
+    p: "M4 7.8 6.75 10.55 12 5.3",
     f: "M4.5 4.5 11.5 11.5M11.5 4.5 4.5 11.5",
     s: "M4 8h8",
   };

@@ -783,9 +783,11 @@ main > section:first-of-type {
   height: 1em;
 }
 
+/* Whole pixels on each side of the mark, so that it is not drawn between
+   pixels inside its circle. */
 .badge-icon .icon {
-  width: 0.8rem;
-  height: 0.8rem;
+  width: 12px;
+  height: 12px;
 }
 
 .badge-p .badge-icon {
