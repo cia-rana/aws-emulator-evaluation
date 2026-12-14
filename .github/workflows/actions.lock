@@ -3,6 +3,9 @@
 # Docs: https://gh.io/actions-lockfile
 version: 'v0.0.3'
 workflows:
+    '.github/workflows/poll.yml':
+        - 'actions/checkout@v7.0.1'
+        - 'jdx/mise-action@v5.6.0'
     '.github/workflows/update.yml':
         - 'actions/checkout@v7.0.1'
         - 'actions/deploy-pages@v5.0.1'

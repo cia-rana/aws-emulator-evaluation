@@ -1,15 +1,18 @@
 name: Update site
 
-# Releases of another repository cannot trigger this workflow, so it polls.
-# Several new releases are folded into one deployment, and nothing is
-# deployed when there is nothing new.
+# Releases of another repository cannot trigger this workflow, so
+# "Poll for releases" (poll.yml) starts it when a new release appears.
+# Several new releases are folded into one deployment, and a run the poller
+# starts deploys nothing when there is nothing new.
 on:
-  schedule:
-    - cron: "0,15,30,45 * * * *"
   workflow_dispatch:
     inputs:
       rebuild:
         description: "Discard stored data and rebuild from every release"
+        type: boolean
+        default: false
+      poll:
+        description: "Started by the poller: deploy only when something is new"
         type: boolean
         default: false
   push:
@@ -100,9 +103,9 @@ jobs:
         id: decide
         env:
           CHANGED: ${{ steps.ingest.outputs.changed }}
-          EVENT: ${{ github.event_name }}
+          POLL: ${{ inputs.poll }}
         run: |
-          if [ "$CHANGED" = "true" ] || [ "$EVENT" != "schedule" ]; then
+          if [ "$CHANGED" = "true" ] || [ "$POLL" != "true" ]; then
             echo "deploy=true" >> "$GITHUB_OUTPUT"
           else
             echo "deploy=false" >> "$GITHUB_OUTPUT"

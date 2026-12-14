@@ -1,0 +1,82 @@
+name: Poll for releases
+
+# GitHub runs this repository's scheduled workflows only now and then, so the
+# polling does not rest on the schedule. Each run looks for a scored release
+# that the stored data lacks, starts "Update site" when it finds one, waits,
+# and then starts the next run of itself. The schedule and a push of this file
+# only start the chain again if it ever breaks.
+#
+# The concurrency group keeps one chain: while a run is going, at most one more
+# waits, and a newer waiting run replaces an older one.
+on:
+  schedule:
+    - cron: "0,15,30,45 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/poll.yml"
+
+permissions: {}
+
+concurrency:
+  group: poll-releases
+  cancel-in-progress: false
+
+jobs:
+  poll:
+    if: github.ref == 'refs/heads/main'
+    # Pinned image, as in the other workflows.
+    runs-on: ubuntu-26.04
+    timeout-minutes: 25
+    permissions:
+      actions: write # to start "Update site" and the next run of this workflow
+      contents: read # to read the stored data on the `data` branch
+    steps:
+      # Actions are written as tags; their commits are pinned in actions.lock.
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+
+      # Installs the gh version named in mise.toml.
+      - uses: jdx/mise-action@v5.6.0
+        with:
+          install_args: gh
+
+      # A failure here must not break the chain, so the next steps still run.
+      - name: Start an update when a release is missing
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          latest="$(gh api 'repos/aws/aws-emulator/releases?per_page=20' \
+            --jq '[.[] | select(.draft | not) | select(any(.assets[]; .name == "scores.json.gz"))][0].tag_name // ""')"
+          if ! [[ "$latest" =~ ^v[0-9][0-9.]*$ ]]; then
+            echo "No scored release found (got '${latest}')."
+            exit 0
+          fi
+          have="$(gh api -H 'Accept: application/vnd.github.raw+json' \
+            "repos/${GITHUB_REPOSITORY}/contents/versions.json?ref=data" \
+            --jq "any(.tail.tags[]?; . == \"${latest}\")" || echo false)"
+          if [ "$have" = "true" ]; then
+            echo "${latest} is already in the stored data."
+          else
+            echo "${latest} is not in the stored data; starting Update site."
+            gh workflow run update.yml --ref main -f poll=true
+          fi
+
+      - name: Wait
+        run: sleep 840
+
+      # A run started with the GITHUB_TOKEN by workflow_dispatch is allowed to
+      # start another workflow run; other events would not.
+      - name: Start the next poll
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in 1 2 3; do
+            if gh workflow run poll.yml --ref main; then exit 0; fi
+            sleep $((attempt * 20))
+          done
+          exit 1
