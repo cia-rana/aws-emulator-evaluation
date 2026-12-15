@@ -464,6 +464,11 @@ main.wrap {
   min-height: 1.6875rem;
 }
 
+/* A long service ID breaks rather than widening a narrow page. */
+#subtitle code {
+  overflow-wrap: anywhere;
+}
+
 /* A list of versions is about this wide once it is filled; without it the
    controls would wrap differently, and move what is below them. */
 .booting main select:empty {
@@ -985,6 +990,33 @@ th[aria-sort="ascending"] .sort-icon::after {
 th[aria-sort="descending"] .sort-icon::after {
   content: "↓";
   color: var(--text);
+}
+
+/* A service's name beside the icon of its category. */
+.svc {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.svc-icon {
+  flex: none;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.0625rem;
+  color: var(--muted);
+}
+
+#title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+#title .svc-icon {
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-top: 0;
 }
 
 .svc-name {

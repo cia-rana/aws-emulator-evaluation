@@ -139,10 +139,10 @@
       columns: [
         {
           key: "slug", label: App.t("col.service"), value: (r) => r.slug,
-          cell: (r) => el("span", {},
+          cell: (r) => el("span", { class: "svc" }, App.serviceIcon(r.slug), el("span", {},
             el("a", { href: App.href("service.html", { s: r.slug, v: idx === App.latest ? null : tag }),
               text: r.slug }),
-            el("span", { class: "svc-name", text: r.name })),
+            el("span", { class: "svc-name", text: r.name }))),
         },
         {
           key: "rate", label: App.t("col.rate"), num: true, value: (r) => r.rate,

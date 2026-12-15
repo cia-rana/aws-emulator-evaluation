@@ -45,7 +45,7 @@
   function renderHead() {
     const tag = App.versions[idx].tag;
 
-    $("title").textContent = slug;
+    $("title").replaceChildren(App.serviceIcon(slug), slug);
     $("subtitle").textContent = "";
     $("subtitle").append(el("code", { text: summary.id }));
     // A service the emulator no longer has: say since when.

@@ -74,7 +74,8 @@
       caption, rowHeader: "slug", state: sort, rows,
       columns: [
         { key: "slug", label: App.t("col.service"), value: (r) => r.slug,
-          cell: (r) => el("span", {}, r.slug, el("span", { class: "svc-name", text: r.name })) },
+          cell: (r) => el("span", { class: "svc" }, App.serviceIcon(r.slug),
+            el("span", {}, r.slug, el("span", { class: "svc-name", text: r.name }))) },
         { key: "rate", label: App.t("col.delta.rate"), num: true, value: (r) => r.rate,
           cell: (r) => el("span", {}, App.pctShort(r.rateA) + " → " + App.pctShort(r.rateB), el("br"),
             el("span", { class: "muted", text: App.pointsDelta(r.rateA, r.rateB, 1) })) },
