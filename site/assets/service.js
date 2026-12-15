@@ -71,7 +71,7 @@
     $("swap").disabled = base === null;
 
     // Compared with another version, the tiles are those of the comparison page.
-    $("tiles").replaceChildren(...App.summaryTiles([p, f, s], before));
+    $("tiles").replaceChildren(...App.summaryTiles([p, f, s], before, true));
 
     renderChangeTiles();
 
@@ -87,13 +87,19 @@
   }
 
   // How the checks changed since the version compared with. The checks are
-  // all loaded, so this costs nothing.
+  // all loaded, so this costs nothing. With nothing compared with, the tiles
+  // stay, each with a dash, so that what is under them does not move up.
   function renderChangeTiles() {
     const from = base;
     const tiles = $("change-tiles");
     tiles.textContent = "";
-    tiles.hidden = from === null;
-    if (tiles.hidden) return;
+    tiles.classList.toggle("tiles-none", from === null);
+    if (from === null) {
+      const none = App.t("service.compare.none");
+      tiles.append(...App.changeTiles(Object.fromEntries(App.CHANGE_ORDER.map((name) =>
+        [name, [el("span", { "aria-hidden": "true", text: "\u2014" }), el("span", { class: "sr-only", text: none })]]))));
+      return;
+    }
     const counts = Object.fromEntries(App.CHANGE_ORDER.map((name) => [name, 0]));
     for (const unit of data.units) {
       const change = App.classify(App.stateAt(unit.t, from), App.stateAt(unit.t, idx));

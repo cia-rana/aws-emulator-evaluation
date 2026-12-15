@@ -994,16 +994,21 @@
    * version, as on the comparison page and on a service page compared with
    * another version, each tile also says how it changed.
    */
-  App.summaryTiles = function (after, before) {
+  // keepShape: a page that compares at times gives the tiles, with nothing
+  // compared with, the shape they have when compared, so that switching
+  // between the two moves nothing under them.
+  App.summaryTiles = function (after, before, keepShape) {
     const [p, f, s] = after;
     const rate = App.rate(p, f, s);
     if (!before) {
+      // An empty note sets the line as a change would.
+      const blank = keepShape ? "\u00a0" : null;
       return [
-        App.tile(App.t("stat.rate"), App.pctParts(rate), null, "tile-hero"),
-        App.tile(App.t("stat.passed"), App.num(p)),
-        App.tile(App.t("stat.failed"), App.num(f)),
-        App.tile(App.t("stat.skipped"), App.num(s)),
-        App.tile(App.t("stat.units"), App.num(p + f + s)),
+        App.tile(App.t("stat.rate"), App.pctParts(rate), blank, keepShape ? "tile-hero tile-wide" : "tile-hero"),
+        App.tile(App.t("stat.passed"), App.num(p), blank),
+        App.tile(App.t("stat.failed"), App.num(f), blank),
+        App.tile(App.t("stat.skipped"), App.num(s), blank),
+        App.tile(App.t("stat.units"), App.num(p + f + s), blank),
       ];
     }
     const [bp, bf, bs] = before;
@@ -1020,7 +1025,7 @@
 
   /** The tiles of the checks changed, from {fixed, regressed, ...}. */
   App.changeTiles = (counts) => App.CHANGE_ORDER.map((name) =>
-    App.tile(App.t("change." + name), App.num(counts[name]),
+    App.tile(App.t("change." + name), typeof counts[name] === "number" ? App.num(counts[name]) : counts[name],
       ["fixed", "regressed", "other"].includes(name) ? App.t("change." + name + ".desc") : null));
 
   App.tile = function (label, value, note, extraClass) {

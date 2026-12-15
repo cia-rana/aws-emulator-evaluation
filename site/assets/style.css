@@ -675,8 +675,15 @@ main > section:first-of-type {
 
 /* The note goes under the figure, so that a tile is as tall whatever the
    width of its figure, before and after the figures are in. */
-.tiles-top .tile-note {
+.tiles-top .tile-note,
+.tile-hero .tile-note {
   flex-basis: 100%;
+}
+
+/* One line high, whatever font its signs (±, −) come from, so that the
+   tile is as tall with a change as without one. */
+.tile-hero .tile-note {
+  block-size: 1lh;
 }
 
 .tile dt {
@@ -715,13 +722,9 @@ main > section:first-of-type {
   grid-column: span 2;
 }
 
-/* A service page asked to compare with nothing. */
-.booting.no-base #tiles .tile-wide {
-  grid-column: auto;
-}
-
-.booting.no-base #change-tiles {
-  display: none;
+/* With nothing compared with, the change tiles hold dashes. */
+.tiles-none .tile-value {
+  color: var(--muted);
 }
 
 /* Until the figures come, a tile holds stand-ins of the same shape, unseen,
@@ -734,8 +737,7 @@ main > section:first-of-type {
   display: none;
 }
 
-.booting.no-base #tiles .skel-from,
-.booting.no-base #tiles .skel-text .tile-note {
+.booting.no-base #tiles .skel-from {
   display: none;
 }
 
