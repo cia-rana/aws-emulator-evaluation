@@ -409,7 +409,7 @@ main.wrap {
 }
 
 .booting .skel-chart {
-  min-height: 14.875rem;
+  min-height: 23.5rem;
 }
 
 .booting .skel-table {
@@ -1230,9 +1230,18 @@ td details {
   stroke-linecap: round;
 }
 
-.chart .marker-label {
-  fill: var(--text);
+.chart .line-fail {
+  stroke: var(--fail);
+}
+
+/* A panel's name, then its value at the selected version. */
+.chart .panel-title {
+  fill: var(--muted);
   font-size: 12px;
+}
+
+.chart .panel-value {
+  fill: var(--text);
   font-weight: 700;
 }
 
@@ -1251,6 +1260,10 @@ td details {
   fill: var(--pass);
   stroke: var(--bg);
   stroke-width: 2;
+}
+
+.chart .dot-fail {
+  fill: var(--fail);
 }
 
 .chart-tip {
