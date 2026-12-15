@@ -1132,10 +1132,10 @@
   // ---------------------------------------------------------------- trend chart
 
   /**
-   * Line charts over versions: the pass rate, and under it on the same time
-   * axis the number of checks passed and failed, each panel on its own
-   * scale. A drop in the rate reads with them: the passes fell, or new
-   * failing checks came in while the passes held.
+   * Line charts over versions, each panel in a frame of its own on the same
+   * time axis: the pass rate, and under it the number of checks passed and
+   * failed on one scale from zero. A drop in the rate reads with them: the
+   * passes fell, or new failing checks came in while the passes held.
    * points: [{tag, rate (0..1 or null), p, f, s}], one per version.
    */
   App.trend = function (container, points, options) {
@@ -1155,8 +1155,8 @@
     const values = points.map((pt) => (pt.rate === null ? null : pt.rate * 100));
     const n = points.length;
 
-    // Each panel: its name and value in a row of its own above the plot, so
-    // that no label is drawn over a line.
+    // Each panel: its names and values in a row above its frame, so that no
+    // label is drawn over a line.
     const panels = [];
     {
       let lo = Math.min(...valid.map((pt) => pt.rate * 100));
@@ -1165,36 +1165,42 @@
       lo = Math.max(0, lo - pad);
       hi = Math.min(100, hi + pad);
       panels.push({
-        name: App.t("col.rate"), kind: "pass", values, lo, hi, plot: 120,
-        ticks: [lo, (lo + hi) / 2, hi], tick: (v) => v.toFixed(1) + "%",
-        text: (i) => App.pctShort(points[i].rate),
+        lo, hi, ticks: [lo, (lo + hi) / 2, hi], tick: (v) => v.toFixed(1) + "%",
+        series: [{ kind: "rate", name: App.t("col.rate"), values,
+          text: (i) => App.pctShort(points[i].rate) }],
       });
     }
-    for (const [key, field, kind] of [["col.passed", "p", "pass"], ["col.failed", "f", "fail"]]) {
-      const vals = points.map((pt, i) => (values[i] === null ? null : pt[field]));
-      const known = vals.filter((v) => v !== null);
-      let lo = Math.min(...known);
-      let hi = Math.max(...known);
-      const pad = Math.max((hi - lo) * 0.15, 1);
-      lo = Math.max(0, Math.floor(lo - pad));
-      hi = Math.ceil(hi + pad);
-      panels.push({
-        name: App.t(key), kind, values: vals, lo, hi, plot: 50,
-        ticks: [lo, hi], tick: (v) => App.num(v), text: (i) => App.num(vals[i]),
+    {
+      // Passed and failed share one scale from zero, so that a change in one
+      // can be set against a change in the other.
+      const series = [["col.passed", "p", "pass"], ["col.failed", "f", "fail"]].map(([key, field, kind]) => {
+        const vals = points.map((pt, i) => (values[i] === null ? null : pt[field]));
+        return { kind, name: App.t(key), values: vals, text: (i) => App.num(vals[i]) };
       });
+      const max = Math.max(1, ...series.flatMap((sr) => sr.values.filter((v) => v !== null)));
+      const mag = Math.pow(10, Math.floor(Math.log10(max / 3)));
+      const step = Math.max(1, [1, 2, 5, 10].map((k) => k * mag).find((st) => st * 3 >= max));
+      const hi = Math.ceil(max / step) * step;
+      const ticks = [];
+      for (let v = 0; v <= hi; v += step) ticks.push(v);
+      panels.push({ lo: 0, hi, ticks, tick: (v) => App.num(v), series });
     }
-    const TITLE = 16; // the row a panel's name sits in
-    const GAP = 12; // between panels
-    const m = { l: 52, r: 20, b: 28 };
+    const PLOT = 120; // the height of a panel's plot
+    const TITLE = 18; // the row above a frame for the panel's names
+    const PAD = 6; // inside a frame, around its plot
+    const GAP = 16; // below a frame
+    const m = { l: 52, r: 20 };
     let top = 0;
     for (const p of panels) {
       p.title = top + 12;
-      p.y0 = top + TITLE + 6;
-      p.y1 = p.y0 + p.plot;
-      top = p.y1 + GAP;
+      p.y0 = top + TITLE + PAD;
+      p.y1 = p.y0 + PLOT;
+      top = p.y1 + PAD + GAP;
     }
-    const H = panels[panels.length - 1].y1 + m.b;
+    const H = panels[panels.length - 1].y1 + PAD + 24;
     m.t = panels[0].y0;
+    // Every line, with the panel it is drawn in.
+    const lines = panels.flatMap((p) => p.series.map((sr) => ({ p, sr })));
     let width = 0;
     let selected = options ? options.selected : null;
     let commit = null; // timer that reports the version chosen with the keyboard
@@ -1204,7 +1210,7 @@
       if (W === width) return;
       width = W;
       const x = (i) => m.l + (i / (n - 1)) * (W - m.l - m.r);
-      const y = (p, v) => p.y1 - ((v - p.lo) / (p.hi - p.lo)) * p.plot;
+      const y = (p, v) => p.y1 - ((v - p.lo) / (p.hi - p.lo)) * PLOT;
       const last = panels[panels.length - 1];
       const svgNS = "http://www.w3.org/2000/svg";
       const svg = document.createElementNS(svgNS, "svg");
@@ -1234,16 +1240,26 @@
       );
 
       for (const p of panels) {
+        add(svg, "rect", { class: "panel", x: m.l - PAD, y: p.y0 - PAD,
+          width: W - m.l - m.r + 2 * PAD, height: PLOT + 2 * PAD, rx: 4 });
         for (const tick of p.ticks) {
           add(svg, "line", { class: "grid", x1: m.l, x2: W - m.r, y1: y(p, tick), y2: y(p, tick) });
-          add(svg, "text", { class: "axis", x: m.l - 8, y: y(p, tick) + 4, "text-anchor": "end" },
+          add(svg, "text", { class: "axis", x: m.l - 10, y: y(p, tick) + 4, "text-anchor": "end" },
             p.tick(tick));
         }
-        const title = add(svg, "text", { class: "panel-title", x: m.l, y: p.title }, p.name + " ");
-        p.value = add(title, "tspan", { class: "panel-value" });
+        // A panel of more than one line names each beside a square of its colour.
+        const title = add(svg, "text", { class: "panel-title", x: m.l - PAD, y: p.title });
+        const legend = p.series.length > 1;
+        p.series.forEach((sr, k) => {
+          if (legend) add(title, "tspan", { class: "swatch swatch-" + sr.kind, dx: k ? 14 : 0 }, "\u25A0");
+          add(title, "tspan", { dx: legend ? 4 : 0 }, sr.name);
+          sr.value = add(title, "tspan", { class: "panel-value", dx: 4 });
+        });
+      }
+      for (const { p, sr } of lines) {
         let path = "";
         let pen = false;
-        p.values.forEach((v, i) => {
+        sr.values.forEach((v, i) => {
           if (v === null) {
             pen = false;
             return;
@@ -1251,7 +1267,7 @@
           path += (pen ? "L" : "M") + x(i).toFixed(1) + " " + y(p, v).toFixed(1);
           pen = true;
         });
-        add(svg, "path", { class: "line line-" + p.kind, d: path });
+        add(svg, "path", { class: "line line-" + sr.kind, d: path });
       }
       add(svg, "text", { class: "axis", x: m.l, y: H - 8, "text-anchor": "start" }, points[0].tag);
       add(svg, "text", { class: "axis", x: W - m.r, y: H - 8, "text-anchor": "end" },
@@ -1260,8 +1276,8 @@
       // The selected version; it follows the pointer while dragging. Each
       // panel's row shows its value there, or at the latest version.
       const marker = add(svg, "line", { class: "marker", y1: m.t, y2: last.y1, visibility: "hidden" });
-      const markerDots = panels.map((p) =>
-        add(svg, "circle", { class: "dot dot-" + p.kind, r: 5, visibility: "hidden" }));
+      const markerDots = lines.map(({ sr }) =>
+        add(svg, "circle", { class: "dot dot-" + sr.kind, r: 5, visibility: "hidden" }));
       const select = (i) => {
         const shown = i !== undefined && i !== null && values[i] !== null && values[i] !== undefined;
         if (shown && options && options.onSelect) {
@@ -1270,13 +1286,13 @@
             App.t("bar.label", { p: App.num(points[i].p), f: App.num(points[i].f), s: App.num(points[i].s) }));
         }
         const at = shown ? i : values.findLastIndex((v) => v !== null);
-        for (const p of panels) p.value.textContent = p.text(at);
+        for (const { sr } of lines) sr.value.textContent = sr.text(at);
         marker.setAttribute("visibility", shown ? "visible" : "hidden");
-        panels.forEach((p, k) => {
+        lines.forEach(({ p, sr }, k) => {
           markerDots[k].setAttribute("visibility", shown ? "visible" : "hidden");
           if (!shown) return;
           markerDots[k].setAttribute("cx", x(i));
-          markerDots[k].setAttribute("cy", y(p, p.values[i]));
+          markerDots[k].setAttribute("cy", y(p, sr.values[i]));
         });
         if (!shown) return;
         marker.setAttribute("x1", x(i));
@@ -1284,8 +1300,8 @@
       };
       select(selected);
       const hoverLine = add(svg, "line", { class: "cross", y1: m.t, y2: last.y1, visibility: "hidden" });
-      const hoverDots = panels.map((p) =>
-        add(svg, "circle", { class: "dot dot-" + p.kind, r: 5, visibility: "hidden" }));
+      const hoverDots = lines.map(({ sr }) =>
+        add(svg, "circle", { class: "dot dot-" + sr.kind, r: 5, visibility: "hidden" }));
 
       function nearest(event) {
         const box = svg.getBoundingClientRect();
@@ -1303,9 +1319,9 @@
         hoverLine.setAttribute("x1", x(i));
         hoverLine.setAttribute("x2", x(i));
         hoverLine.setAttribute("visibility", "visible");
-        panels.forEach((p, k) => {
+        lines.forEach(({ p, sr }, k) => {
           hoverDots[k].setAttribute("cx", x(i));
-          hoverDots[k].setAttribute("cy", y(p, p.values[i]));
+          hoverDots[k].setAttribute("cy", y(p, sr.values[i]));
           hoverDots[k].setAttribute("visibility", "visible");
         });
         tip.textContent = "";

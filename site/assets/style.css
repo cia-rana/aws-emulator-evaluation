@@ -409,7 +409,7 @@ main.wrap {
 }
 
 .booting .skel-chart {
-  min-height: 23.5rem;
+  min-height: 23.625rem;
 }
 
 .booting .skel-table {
@@ -1230,8 +1230,27 @@ td details {
   stroke-linecap: round;
 }
 
+.chart .line-rate {
+  stroke: var(--text);
+}
+
 .chart .line-fail {
   stroke: var(--fail);
+}
+
+/* Each panel sits in a frame of its own, so that where one ends is plain. */
+.chart .panel {
+  fill: var(--surface);
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.chart .swatch-pass {
+  fill: var(--pass);
+}
+
+.chart .swatch-fail {
+  fill: var(--fail);
 }
 
 /* A panel's name, then its value at the selected version. */
@@ -1264,6 +1283,10 @@ td details {
 
 .chart .dot-fail {
   fill: var(--fail);
+}
+
+.chart .dot-rate {
+  fill: var(--text);
 }
 
 .chart-tip {
@@ -1360,6 +1383,11 @@ td details {
 
   .chart .dot {
     fill: Highlight;
+  }
+
+  .chart .panel {
+    fill: Canvas;
+    stroke: CanvasText;
   }
 }
 
