@@ -1093,13 +1093,25 @@
    * category. Without the icons (icons.js not loaded) the box stays empty, so
    * the name beside it does not move.
    */
+  // icons.js lists each icon file once, with the services and categories
+  // drawn with it; read into one map, slug (or "category:" + name) -> file.
+  let iconMap = null;
+  function iconFiles() {
+    if (iconMap) return iconMap;
+    iconMap = new Map();
+    for (const [file, services, categories] of self.SERVICE_ICONS || []) {
+      for (const slug of services.split(" ")) if (slug) iconMap.set(slug, file);
+      for (const cat of (categories || "").split(" ")) if (cat) iconMap.set("category:" + cat, file);
+    }
+    return iconMap;
+  }
+
   App.serviceIcon = function (slug) {
     const name = App.category(slug);
     const icon = el("span", { class: "svc-icon", "aria-hidden": "true", title: App.t("cat." + name) });
-    const icons = self.SERVICE_ICONS;
-    const file = icons && (icons.services[slug] || icons.categories[name]);
+    const file = iconFiles().get(slug) || iconFiles().get("category:" + name);
     if (file) {
-      const url = 'url("' + new URL("assets/icons/" + file, document.baseURI).href + '")';
+      const url = 'url("' + new URL("assets/icons/" + file + ".svg", document.baseURI).href + '")';
       icon.style.setProperty("-webkit-mask-image", url);
       icon.style.setProperty("mask-image", url);
     }
