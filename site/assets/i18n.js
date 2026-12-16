@@ -41,6 +41,7 @@ window.I18N = {
     "footer.source": "Scores come from the release assets of",
     "footer.generated": "Data updated {date}",
     "footer.unofficial": "This is an unofficial site.",
+    "footer.icons": "Service icons are the AWS Architecture Icons.",
     "footer.counting": "Visits are counted with GoatCounter, without cookies.",
 
     "status.p": "Passed",
@@ -259,6 +260,7 @@ window.I18N = {
     "footer.source": "スコアの出典（リリース添付ファイル）:",
     "footer.generated": "データ更新 {date}",
     "footer.unofficial": "非公式のサイトです。",
+    "footer.icons": "サービスのアイコンは AWS Architecture Icons です。",
     "footer.counting": "アクセス数は GoatCounter で計測しています（Cookie は使いません）。",
 
     "status.p": "成功",

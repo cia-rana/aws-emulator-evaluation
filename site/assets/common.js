@@ -945,40 +945,34 @@
     return svg;
   };
 
-  // Each service in one category, drawn as a plain line icon of our own
-  // beside its name. A service not listed yet is drawn as "other".
+  // Each service in one category, named on its icon. A service not listed
+  // yet is in "other".
   const CATEGORIES = {
     compute: {
-      icon: "M4 4h16v6H4zM4 14h16v6H4zM8 7h.01M8 17h.01",
       services:
         "ec2 ec2instanceconnect autoscaling autoscalingplans applicationautoscaling batch " +
         "elasticbeanstalk lightsail imagebuilder outposts pcs evs gamelift",
     },
     containers: {
-      icon: "M12 3l8 4.5v9L12 21l-8-4.5v-9zM4 7.5l8 4.5 8-4.5M12 12v9",
       services:
         "ecs eks eksauth ecr ecrpublic",
     },
     serverless: {
-      icon: "M13 3L5 14h6l-1 7 8-11h-6z",
       services:
         "lambda lambdacore lambdamicrovms lambdaweb serverlessapplicationrepository",
     },
     storage: {
-      icon: "M3 5h18v5H3zM5 10v9h14v-9M10 14h4",
       services:
         "s3 s3control s3files s3outposts s3tables s3vectors ebs efs fsx storagegateway backup " +
         "backupgateway backupsearch dlm drs rbin",
     },
     database: {
-      icon: "M4 6c0-1.7 3.6-3 8-3s8 1.3 8 3-3.6 3-8 3-8-1.3-8-3zM4 6v12c0 1.7 3.6 3 8 3s8-1.3 8-3V6M4 12c0 1.7 3.6 3 8 3s8-1.3 8-3",
       services:
         "dynamodb dynamodbstreams dax rds rdsdata docdb docdbelastic dsql elasticache memorydb " +
         "keyspaces keyspacesstreams neptune neptunedata neptunegraph timestreaminfluxdb " +
         "simpledbv2 odb pi",
     },
     analytics: {
-      icon: "M4 20h16M7 16v-5M12 16V6M17 16v-8",
       services:
         "athena emr emrserverless emrcontainers glue databrew kinesis kinesisanalyticsv2 firehose " +
         "kafka kafkaconnect opensearch opensearchserverless elasticsearchservice osis quicksight " +
@@ -986,7 +980,6 @@
         "cleanroomsml entityresolution",
     },
     networking: {
-      icon: "M12 3a9 9 0 1 0 0 18 9 9 0 1 0 0-18zM3 12h18M12 3c2.4 2.5 3.6 5.5 3.6 9s-1.2 6.5-3.6 9c-2.4-2.5-3.6-5.5-3.6-9S9.6 5.5 12 3z",
       services:
         "vpclattice cloudfront cloudfrontkeyvaluestore route53 route53domains " +
         "route53globalresolver route53profiles route53resolver route53recoverycluster " +
@@ -995,14 +988,12 @@
         "interconnect servicediscovery rtbfabric",
     },
     integration: {
-      icon: "M4 8h13M14 5l3 3-3 3M20 16H7M10 13l-3 3 3 3",
       services:
         "apigateway apigatewayv2 apigatewaymanagementapi appsync sqs sns mq eventbridge " +
         "eventbridgev2 cloudwatchevents pipes scheduler schemas sfn swf appflow appintegrations " +
         "appfabric mwaa mwaaserverless b2bi",
     },
     security: {
-      icon: "M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z",
       services:
         "iam sts kms acm acmpca secretsmanager cognitoidentity cognitoidentityprovider guardduty " +
         "inspector2 inspectorscan macie2 securityhub securitylake securityir securityagent " +
@@ -1012,7 +1003,6 @@
         "directoryservice directoryservicedata signin artifact mpa",
     },
     management: {
-      icon: "M4 7h10M18 7h2M4 17h4M12 17h8M16 5v4M10 15v4",
       services:
         "cloudformation cloudcontrol ssm ssmguiconnect ssmquicksetup ssmsap configservice " +
         "controltower controlcatalog account servicecatalog servicequotas resourcegroups " +
@@ -1023,21 +1013,18 @@
         "resiliencehub resiliencehubv2 fis uxc sustainability",
     },
     monitoring: {
-      icon: "M3 12h4l3-7 4 14 3-7h4",
       services:
         "cloudwatch cloudwatchlogs cloudwatchomni cloudtrail cloudtraildata xray synthetics rum " +
         "applicationinsights applicationsignals internetmonitor networkflowmonitor networkmonitor " +
         "amp grafana oam observabilityadmin aiops codeguruprofiler",
     },
     devtools: {
-      icon: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16",
       services:
         "codeartifact codebuild codecommit codeconnections codedeploy codepipeline " +
         "codestarconnections codestarnotifications devicefarm amplify amplifybackend " +
         "amplifyuibuilder devopsagent",
     },
     ai: {
-      icon: "M12 3l1.8 5.2L19 10l-5.2 1.8L12 17l-1.8-5.2L5 10l5.2-1.8zM19 15l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z",
       services:
         "bedrock bedrockagent bedrockagentcore bedrockagentcorecontrol bedrockagentruntime " +
         "bedrockdataautomation bedrockdataautomationruntime bedrockruntime sagemaker " +
@@ -1048,7 +1035,6 @@
         "agentregistrycontrol",
     },
     communication: {
-      icon: "M4 5h16v11H9l-5 4z",
       services:
         "ses sesv2 pinpoint pinpointsmsvoice pinpointsmsvoicev2 endusermessaging socialmessaging " +
         "mailmanager connect connectcampaigns connectcampaignsv2 connectcases connectcontactlens " +
@@ -1056,7 +1042,6 @@
         "chimesdkmediapipelines chimesdkmeetings chimesdkmessaging chimesdkvoice wickr",
     },
     media: {
-      icon: "M3 5h18v14H3zM10 9v6l5-3z",
       services:
         "mediaconnect mediaconvert medialive mediapackage mediapackagev2 mediapackagevod " +
         "mediatailor ivs ivschat ivsrealtime kinesisvideo kinesisvideoarchivedmedia " +
@@ -1064,28 +1049,23 @@
         "deadline gameliftstreams",
     },
     iot: {
-      icon: "M7 7h10v10H7zM10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4",
       services:
         "iot iotdataplane iotdeviceadvisor iotjobsdataplane iotmanagedintegrations " +
         "iotsecuretunneling iotsitewise iottwinmaker iotwireless greengrassv2",
     },
     location: {
-      icon: "M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11zM12 7.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 1 0 0-5z",
       services:
         "location geomaps geoplaces georoutes",
     },
     enduser: {
-      icon: "M3 4h18v12H3zM8 20h8M12 16v4",
       services:
         "workspaces workspacesinstances appstream",
     },
     migration: {
-      icon: "M4 12h11M12 8l4 4-4 4M20 4v16",
       services:
         "mgn databasemigrationservice datasync transfer",
     },
     billing: {
-      icon: "M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3",
       services:
         "billing billingconductor budgets bcmdashboards bcmdataexports bcmpricingcalculator " +
         "bcmrecommendedactions costandusagereportservice costexplorer costoptimizationhub " +
@@ -1096,7 +1076,6 @@
         "partnercentralrevenuemeasurement partnercentralselling",
     },
     other: {
-      icon: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z",
       services:
         "braket groundstation supplychain omics healthlake medicalimaging continuum",
     },
@@ -1107,23 +1086,24 @@
   }
   App.category = (slug) => CATEGORY_OF.get(slug) || "other";
 
-  /** The icon of a service's category; decorative, named by its title. */
+  /**
+   * The AWS Architecture Icon of a service, made plain (cmd/icons): a mask
+   * over the colour of the text, so it follows the theme. A service with no
+   * icon of its own has its category's. Decorative; its title names the
+   * category. Without the icons (icons.js not loaded) the box stays empty, so
+   * the name beside it does not move.
+   */
   App.serviceIcon = function (slug) {
     const name = App.category(slug);
-    const ns = "http://www.w3.org/2000/svg";
-    const svg = document.createElementNS(ns, "svg");
-    const attrs = {
-      class: "svc-icon", viewBox: "0 0 24 24", "aria-hidden": "true", focusable: "false",
-      fill: "none", stroke: "currentColor", "stroke-width": "2",
-      "stroke-linecap": "round", "stroke-linejoin": "round",
-    };
-    for (const k in attrs) svg.setAttribute(k, attrs[k]);
-    const title = document.createElementNS(ns, "title");
-    title.textContent = App.t("cat." + name);
-    const shape = document.createElementNS(ns, "path");
-    shape.setAttribute("d", CATEGORIES[name].icon);
-    svg.append(title, shape);
-    return svg;
+    const icon = el("span", { class: "svc-icon", "aria-hidden": "true", title: App.t("cat." + name) });
+    const icons = self.SERVICE_ICONS;
+    const file = icons && (icons.services[slug] || icons.categories[name]);
+    if (file) {
+      const url = 'url("' + new URL("assets/icons/" + file, document.baseURI).href + '")';
+      icon.style.setProperty("-webkit-mask-image", url);
+      icon.style.setProperty("mask-image", url);
+    }
+    return icon;
   };
 
   /** Status is always an icon plus words, never colour alone. */

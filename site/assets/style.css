@@ -999,12 +999,23 @@ th[aria-sort="descending"] .sort-icon::after {
   gap: 0.5rem;
 }
 
+/* The icon is a mask (App.serviceIcon) over the colour of the text. */
 .svc-icon {
+  display: inline-block;
   flex: none;
   width: 1.25rem;
   height: 1.25rem;
   margin-top: 0.0625rem;
-  color: var(--muted);
+  background-color: var(--muted);
+  -webkit-mask: no-repeat center / contain;
+  mask: no-repeat center / contain;
+}
+
+@media (forced-colors: active) {
+  .svc-icon {
+    forced-color-adjust: none;
+    background-color: CanvasText;
+  }
 }
 
 #title {
