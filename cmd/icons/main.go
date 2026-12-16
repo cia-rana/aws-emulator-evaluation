@@ -116,6 +116,10 @@ func build(z *zip.Reader, source string) (map[string][]byte, []byte, error) {
 		if len(shapes) == 0 {
 			return "", fmt.Errorf("%s: no figure found", file)
 		}
+		viewBox, err = centred(viewBox, shapes)
+		if err != nil {
+			return "", fmt.Errorf("%s: %w", file, err)
+		}
 		b := markup(viewBox, shapes)
 		sum := sha256.Sum256(b)
 		name := strings.TrimSuffix(strings.TrimPrefix(file, "Arch_"), "_16.svg") + "." + hex.EncodeToString(sum[:])[:10] + ".svg"
