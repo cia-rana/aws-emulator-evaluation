@@ -6,6 +6,8 @@
   const PAGE = 100;
 
   let slug = "";
+  // Its icon, while the data loads, so that it is in when the heading is drawn.
+  const firstIcon = App.preloadIcons([new URLSearchParams(location.search).get("s") || ""]);
   let summary = null; // the service's entry in index.json
   let data = null; // the checks of the service (App.loadService)
   // What the suite says each check does, and the operations it calls
@@ -602,5 +604,6 @@
       renderOpFilter();
       renderUnits(false);
     });
+    await firstIcon;
   });
 })();

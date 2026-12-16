@@ -12,6 +12,8 @@
 //     request with the same hash, so a changed file is always fetched anew.
 //   - Before a file is kept, its content is hashed and compared with the
 //     hash in its URL. A file that does not match is passed on but not kept.
+//   - The service icons (assets/icons/<hash>.svg) are named by the hash of
+//     their content, and are kept the same way.
 //   - The pages themselves and the data are not handled here; they come from
 //     the network as before. (Data is kept by the pages, by content hash.)
 //
@@ -66,8 +68,12 @@ self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(SCOPE)) return;
+  const path = url.pathname.slice(SCOPE.length);
   const hash = url.searchParams.get("h") || "";
-  if (/^assets\/[\w.-]+\.(js|css)$/.test(url.pathname.slice(SCOPE.length)) && /^[0-9a-f]{16}$/.test(hash)) {
+  if (/^assets\/[\w.-]+\.(js|css)$/.test(path) && /^[0-9a-f]{16}$/.test(hash)) {
     event.respondWith(asset(event, url, hash));
+    return;
   }
+  const icon = /^assets\/icons\/([0-9a-f]{10})\.svg$/.exec(path);
+  if (icon && !url.search) event.respondWith(asset(event, url, icon[1]));
 });

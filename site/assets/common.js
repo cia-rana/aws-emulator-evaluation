@@ -1086,13 +1086,6 @@
   }
   App.category = (slug) => CATEGORY_OF.get(slug) || "other";
 
-  /**
-   * The AWS Architecture Icon of a service, made plain (cmd/icons): a mask
-   * over the colour of the text, so it follows the theme. A service with no
-   * icon of its own has its category's. Decorative; its title names the
-   * category. Without the icons (icons.js not loaded) the box stays empty, so
-   * the name beside it does not move.
-   */
   // icons.js lists each icon file once, with the services and categories
   // drawn with it; read into one map, slug (or "category:" + name) -> file.
   let iconMap = null;
@@ -1105,15 +1098,138 @@
     }
     return iconMap;
   }
+  const iconFile = (slug) => iconFiles().get(slug) || iconFiles().get("category:" + App.category(slug));
 
+  // The page fetches the icons itself, not the style sheet, so that it can
+  // choose their order and draw them the moment they are in. Each file is
+  // fetched once and kept in memory as a data: URL (the policy allows data:
+  // images); an icon drawn again, for another version or order, is drawn at
+  // once. Files are fetched a few at a time, in the order of where their
+  // icons are: on the screen, top first, then below it, then above it. A
+  // page that knows its first icons before its data asks for them first
+  // (App.preloadIcons), so that they are in when the list is drawn.
+  const ICON_FETCHES = 6;
+  const iconURLs = new Map(); // file -> data: URL
+  const iconWaiting = new Map(); // file -> icons to draw with it
+  const iconPreload = new Map(); // file -> its place among those asked for first
+  const iconQueued = new Set(); // files to fetch
+  const iconStarted = new Set(); // files fetched or being fetched
+  const iconDone = new Map(); // file -> promise settled once it is fetched (or failed)
+  let iconOrder = [];
+  let iconFetching = 0;
+  let iconFrame = 0;
+
+  function drawIcon(node, dataURL) {
+    const url = 'url("' + dataURL + '")';
+    node.style.setProperty("-webkit-mask-image", url);
+    node.style.setProperty("mask-image", url);
+  }
+
+  async function fetchIcon(file) {
+    try {
+      const response = await fetch("assets/icons/" + file + ".svg");
+      if (!response.ok) throw new Error("HTTP " + response.status);
+      const url = "data:image/svg+xml," + encodeURIComponent(await response.text());
+      iconURLs.set(file, url);
+      for (const node of iconWaiting.get(file) || []) drawIcon(node, url);
+    } catch (e) {
+      // Not drawn: the box stays empty, and the name beside it in place.
+    }
+    iconWaiting.delete(file);
+    iconDone.get(file)?.resolve();
+  }
+
+  function iconSettled(file) {
+    if (!iconDone.has(file)) {
+      let resolve;
+      const promise = new Promise((r) => (resolve = r));
+      iconDone.set(file, { promise, resolve });
+    }
+    return iconDone.get(file).promise;
+  }
+
+  function pumpIcons() {
+    while (iconFetching < ICON_FETCHES && iconOrder.length) {
+      const file = iconOrder.shift();
+      if (!iconQueued.delete(file)) continue;
+      iconStarted.add(file);
+      iconFetching++;
+      fetchIcon(file).finally(() => {
+        iconFetching--;
+        pumpIcons();
+      });
+    }
+  }
+
+  // Where a file's first icon is: the lower, the sooner it is fetched. A
+  // file asked for before its icons are drawn keeps its place in that ask,
+  // after every icon on the page.
+  function iconPlace(file) {
+    let best = Infinity;
+    for (const node of iconWaiting.get(file) || []) {
+      if (!node.isConnected) continue;
+      const r = node.getBoundingClientRect();
+      if (!r.width) continue; // not shown (in a closed section)
+      best = Math.min(best, r.bottom > 0 ? r.top : 1e7 - r.bottom);
+    }
+    return best < Infinity ? best : iconPreload.has(file) ? iconPreload.get(file) : Infinity;
+  }
+
+  function orderIcons() {
+    iconFrame = 0;
+    iconOrder = [...iconQueued]
+      .map((file) => [iconPlace(file), file])
+      .sort((a, b) => a[0] - b[0])
+      .map(([, file]) => file);
+    pumpIcons();
+  }
+
+  function queueIcon(file) {
+    if (iconStarted.has(file)) return;
+    iconQueued.add(file);
+    // Once the icons are on the page, where they are is known.
+    if (!iconFrame) iconFrame = requestAnimationFrame(orderIcons);
+  }
+
+  /**
+   * Fetches, before they are drawn, the icons of the services a page shows
+   * first, in that order. The promise settles once they are in, or after
+   * wait ms: a page waits for it before drawing, so that its icons come
+   * with it, but not for long.
+   */
+  App.preloadIcons = function (slugs, wait = 400) {
+    const files = [];
+    slugs.forEach((slug, i) => {
+      const file = iconFile(slug);
+      if (!file || iconURLs.has(file)) return;
+      files.push(iconSettled(file));
+      if (iconStarted.has(file) || iconPreload.has(file)) return;
+      iconPreload.set(file, 2e7 + i);
+      iconQueued.add(file);
+    });
+    orderIcons();
+    return Promise.race([Promise.all(files), new Promise((r) => setTimeout(r, wait))]);
+  };
+
+  /**
+   * The AWS Architecture Icon of a service, made plain (cmd/icons): a mask
+   * over the colour of the text, so it follows the theme. A service with no
+   * icon of its own has its category's. Decorative; its title names the
+   * category. Until its file is in (or without it) the box stays empty, so
+   * the name beside it does not move.
+   */
   App.serviceIcon = function (slug) {
     const name = App.category(slug);
     const icon = el("span", { class: "svc-icon", "aria-hidden": "true", title: App.t("cat." + name) });
-    const file = iconFiles().get(slug) || iconFiles().get("category:" + name);
-    if (file) {
-      const url = 'url("' + new URL("assets/icons/" + file + ".svg", document.baseURI).href + '")';
-      icon.style.setProperty("-webkit-mask-image", url);
-      icon.style.setProperty("mask-image", url);
+    const file = iconFile(slug);
+    if (!file) return icon;
+    const ready = iconURLs.get(file);
+    if (ready) {
+      drawIcon(icon, ready);
+    } else {
+      if (!iconWaiting.has(file)) iconWaiting.set(file, []);
+      iconWaiting.get(file).push(icon);
+      queueIcon(file);
     }
     return icon;
   };

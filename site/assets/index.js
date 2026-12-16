@@ -104,6 +104,8 @@
     "sns", "sqs", "ssm", "sts",
   ]);
   let showAll = false;
+  // The list first shows these, by name: fetch their icons while the data loads.
+  const firstIcons = App.preloadIcons([...MAJOR].sort());
 
   function renderServices(rows, announce) {
     const query = $("filter").value.trim().toLowerCase();
@@ -176,5 +178,6 @@
       renderTrend();
       renderServices(rows, false);
     });
+    await firstIcons;
   });
 })();

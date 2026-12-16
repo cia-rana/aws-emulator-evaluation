@@ -316,5 +316,7 @@
     $("to").addEventListener("change", (e) => setState(from, App.tagIndex.get(e.target.value)));
     $("swap").addEventListener("click", () => setState(to, from));
     App.onRender(render);
+    // The icons of the services that changed, so that they come with the list.
+    if (from !== to) await App.preloadIcons(changedServices().map((svc) => svc.slug));
   });
 })();
