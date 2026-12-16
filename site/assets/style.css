@@ -408,6 +408,54 @@ main.wrap {
   background: var(--surface);
 }
 
+/* While it waits, each stand-in has a wide, soft band of light pass
+   slowly across it, slantwise, so that the page is seen to be loading. The tiles take part
+   too: their figures are not in yet. Without motion (the reader asks for
+   less), the stand-ins stay as they are. */
+@keyframes skel-shine {
+  from {
+    background-position: 100% 0;
+  }
+
+  to {
+    background-position: 0 0;
+  }
+}
+
+.booting .skel,
+.booting .tile,
+.booting #title:empty,
+.booting #subtitle:empty {
+  --shine: color-mix(in srgb, var(--surface), var(--text) 8%);
+  background: linear-gradient(110deg, var(--surface) 20%, var(--shine) 50%, var(--surface) 80%);
+  background-size: 250% 100%;
+  animation: skel-shine 2.4s ease-in-out infinite;
+}
+
+/* The service's name and identifier: a bar of about their length. */
+.booting #title:empty,
+.booting #subtitle:empty {
+  border-radius: 6px;
+}
+
+.booting #title:empty {
+  width: min(14rem, 100%);
+}
+
+.booting #subtitle:empty {
+  width: min(26rem, 100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .booting .skel,
+  .booting .tile,
+  .booting #title:empty,
+  .booting #subtitle:empty {
+    animation: none;
+    background: var(--surface);
+  }
+}
+
 .booting .skel-chart {
   min-height: 23.625rem;
 }
