@@ -16,6 +16,22 @@
     App.render();
   }
 
+  // The services in the order the list shows them (as App.table sorts them).
+  function listOrder(rows) {
+    const sign = sort.dir === "desc" ? -1 : 1;
+    return rows.slice().sort((a, b) => {
+      const x = a[sort.key];
+      const y = b[sort.key];
+      if (x === y) return 0;
+      if (x === null) return 1;
+      if (y === null) return -1;
+      return (typeof x === "string" ? x.localeCompare(y) : x - y) * sign;
+    }).map((row) => row.slug);
+  }
+
+  // The rows the whole list shows first, whose icons it waits for.
+  const FIRST_ROWS = 20;
+
   function serviceRows() {
     return App.services
       .map((svc) => {
@@ -166,9 +182,19 @@
     $("version").addEventListener("change", (event) => setVersion(App.tagIndex.get(event.target.value)));
     $("filter").addEventListener("input", () => renderServices(serviceRows(), true));
     showAll = App.params.get("all") === "1";
-    $("scope").addEventListener("click", () => {
+    // About to show every service (pointer over the button, or focus on it):
+    // fetch their icons, in the order the list shows them, so that they are
+    // in by the time it does. Only then: most readers never ask for it.
+    const preloadAll = () => {
+      if (!showAll) App.preloadIcons(listOrder(serviceRows()), 0);
+    };
+    for (const type of ["pointerenter", "focus", "touchstart"]) {
+      $("scope").addEventListener(type, preloadAll, { passive: true });
+    }
+    $("scope").addEventListener("click", async () => {
       showAll = !showAll;
       App.setParams({ all: showAll ? "1" : null });
+      if (showAll) await App.preloadIcons(listOrder(serviceRows()).slice(0, FIRST_ROWS));
       renderServices(serviceRows(), true);
     });
     App.onRender(() => {
@@ -179,5 +205,6 @@
       renderServices(rows, false);
     });
     await firstIcons;
+    if (showAll) await App.preloadIcons(listOrder(serviceRows()).slice(0, FIRST_ROWS));
   });
 })();

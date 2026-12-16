@@ -1008,13 +1008,18 @@ th[aria-sort="descending"] .sort-icon::after {
   /* Its middle on the middle of the small letters of the name's first line,
      not on the middle of the line, which sits higher than the letters. */
   margin-top: calc((1lh - 1.25rem) / 2 + 0.1em);
-  background-color: var(--muted);
   -webkit-mask: no-repeat center / contain;
   mask: no-repeat center / contain;
 }
 
+/* Painted only once its figure is in: until then, a mask of nothing would
+   show the whole box as a block of colour. */
+.svc-icon.is-drawn {
+  background-color: var(--muted);
+}
+
 @media (forced-colors: active) {
-  .svc-icon {
+  .svc-icon.is-drawn {
     forced-color-adjust: none;
     background-color: CanvasText;
   }

@@ -1123,6 +1123,7 @@
     const url = 'url("' + dataURL + '")';
     node.style.setProperty("-webkit-mask-image", url);
     node.style.setProperty("mask-image", url);
+    node.classList.add("is-drawn");
   }
 
   async function fetchIcon(file) {
