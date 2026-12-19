@@ -48,7 +48,7 @@ jobs:
           persist-credentials: false
 
       # Installs the Go version named in mise.toml.
-      - uses: jdx/mise-action@v5.6.0
+      - uses: jdx/mise-action@v5.6.2
         with:
           install_args: go oxipng
 
