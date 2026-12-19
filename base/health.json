@@ -1,0 +1,1 @@
+{"slug":"health","id":"com.amazonaws.health#AWSHealth_20160804","name":"AWSHealth_20160804","units":[{"id":"health-core-read-operations-require-subscription","k":"w","s":["health"],"t":[[0,"p"],[4,"-"]],"p":"-"},{"id":"health-organization-events-and-entities-workflow","k":"w","s":["health"],"t":[[0,"p"],[4,"-"]],"p":"-"}]}

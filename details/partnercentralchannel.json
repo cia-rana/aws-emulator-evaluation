@@ -1,0 +1,1 @@
+{"d":{"partnercentral-channel-list-channel-handshakes-succeeds-without-partner-benefit":{"op":"ListChannelHandshakes","mm":"status","fs":1,"ts":2,"exp":{"status":200},"act":{"errorCode":"AccessDenied","status":403},"steps":[["task","ListChannelHandshakes","m","status"],["task","ListChannelHandshakes","m","status"]]}}}

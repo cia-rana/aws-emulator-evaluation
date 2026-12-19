@@ -1,0 +1,1 @@
+{"d":{"taxsettings-tax-exemption-workflow":{"op":"GetTaxExemptionTypes","mm":"body","fs":1,"ts":4,"exp":{"status":200},"act":{"status":200},"steps":[["task","GetTaxExemptionTypes","m","body"],["task","PutTaxExemption","p"],["task","ListTaxExemptions","p"],["task","BatchGetTaxExemptions","p"]]}}}

@@ -1,0 +1,1 @@
+{"d":{"account-opt-in-region-listing-and-status-lookup":{"op":"GetRegionOptStatus","mm":"body","fs":4,"ts":4,"exp":{"errorCode":"<shaped-not-asserted>","status":400},"act":{"errorCode":"ValidationException","status":400},"steps":[["task","ListRegions","p"],["task","GetRegionOptStatus","p"],["task","GetRegionOptStatus","p"],["task","GetRegionOptStatus","m","body"]]}}}

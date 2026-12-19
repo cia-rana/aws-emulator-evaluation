@@ -1,0 +1,1 @@
+{"slug":"cloudwatchevents","id":"com.amazonaws.cloudwatchevents#AWSEvents","name":"AWSEvents","units":[{"id":"cloudwatch-events-rule-routes-put-event-to-sqs-target","k":"w","s":["cloudwatchevents"],"t":[[0,"p"]],"p":"cloudwatch-events:18"}]}

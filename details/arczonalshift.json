@@ -1,0 +1,1 @@
+{"d":{"arc-zonal-shift-list-operations-validation-errors":{"op":"ListAutoshifts","mm":"status","fs":2,"ts":5,"exp":{"status":200},"act":{"errorCode":"NotImplemented","status":501},"steps":[["task","ListZonalShifts","p"],["task","ListAutoshifts","m","status"],["task","ListZonalShifts","p"],["task","ListAutoshifts","p"],["task","ListZonalShifts","p"]]}}}

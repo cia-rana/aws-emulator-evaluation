@@ -1,0 +1,1 @@
+{"d":{"invoicing-list-invoice-summaries-and-pdf":{"op":"ListInvoiceSummaries","mm":"status","fs":2,"ts":3,"exp":{"status":200},"act":{"errorCode":"ValidationException","status":400},"steps":[["task","ListInvoiceSummaries","p"],["task","ListInvoiceSummaries","m","status"],["task","GetInvoicePDF","p"]]}}}
