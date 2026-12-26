@@ -1494,8 +1494,10 @@
     }
     const H = panels[panels.length - 1].y1 + PAD + 24;
     m.t = panels[0].y0;
-    // Every line, with the panel it is drawn in.
-    const lines = panels.flatMap((p) => p.series.map((sr) => ({ p, sr })));
+    // Every line, with the panel it is drawn in. A panel's first series is
+    // drawn last, so that it lies on top where lines cross (passed over
+    // failed); its legend keeps the series' own order.
+    const lines = panels.flatMap((p) => p.series.map((sr) => ({ p, sr })).reverse());
     let width = 0;
     let selected = options ? options.selected : null;
     let commit = null; // timer that reports the version chosen with the keyboard
