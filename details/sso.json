@@ -1,0 +1,1 @@
+{"d":{"sso-portal-input-validation-before-token":{"op":"ListAccounts","mm":"body","fs":2,"ts":3,"exp":{"errorCode":"ResourceNotFoundException","status":404},"act":{"errorCode":"ResourceNotFoundException","status":404},"steps":[["task","ListAccounts","p"],["task","ListAccounts","m","body"],["task","GetRoleCredentials","m","body"]]}}}

@@ -1,0 +1,1 @@
+{"d":{"meteringmarketplace-register-usage-outside-container-rejected":{"op":"RegisterUsage","mm":"body","fs":3,"ts":3,"exp":{"errorCode":"PlatformNotSupportedException","status":400},"act":{"errorCode":"ValidationException","status":400},"steps":[["task","RegisterUsage","p"],["task","RegisterUsage","p"],["task","RegisterUsage","m","body"]]}}}

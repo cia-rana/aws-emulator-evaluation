@@ -1,0 +1,1 @@
+{"d":{"connecthealth-domain-lifecycle":{"op":"CreateDomain","mm":"body","fs":1,"ts":8,"exp":{"status":201},"act":{"status":201},"steps":[["setup","CreateDomain","m","body"],["task","GetDomain","m","body"],["task","ListDomains","p"],["task","GetDomain","p"],["task","DeleteDomain","p"],["task","DeleteDomain","p"],["task","GetDomain","p"],["teardown","DeleteDomain","p"]]}}}

@@ -1,0 +1,1 @@
+{"d":{"rolesanywhere-listing-and-subjects":{"op":"ListSubjects","mm":"status","fs":1,"ts":5,"exp":{"status":200},"act":{"errorCode":"NotImplemented","status":501},"steps":[["task","ListSubjects","m","status"],["task","ListProfiles","p"],["task","ListCrls","p"],["task","ListTrustAnchors","p"],["task","GetSubject","p"]]}}}

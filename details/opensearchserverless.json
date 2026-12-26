@@ -1,0 +1,1 @@
+{"d":{"opensearchserverless-create-access-policy-idempotent-clienttoken":{"op":"CreateAccessPolicy","mm":"binding","fs":2,"ts":5,"exp":{},"act":{},"steps":[["setup","ListAccessPolicies","p"],["task","CreateAccessPolicy","b"],["task","CreateAccessPolicy","b"],["task","GetAccessPolicy","m","status"],["teardown","DeleteAccessPolicy","m","status"]]}}}
