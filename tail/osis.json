@@ -1,0 +1,1 @@
+{"from":250,"c":[[19,[[252,"p"],[278,"f"],[285,"p"]]]],"n":[{"id":"iam__osis__s3.ingest-signed-by-role-without-osis-ingest-denied","k":"b","s":["iam","osis","s3"],"t":[[260,"f"]]},{"id":"osis__s3__sqs.s3-sqs-source-ingests-only-objects-the-notification-announces","k":"b","s":["osis","s3","sqs"],"t":[[260,"f"]]}]}

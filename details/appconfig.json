@@ -1,0 +1,1 @@
+{"d":{"appconfig-create-extension-action-uri-length-bounds":{"op":"CreateExtension","mm":"body","fs":1,"ts":2,"exp":{"errorCode":"<shaped-not-asserted>","status":400},"act":{"errorCode":"BadRequestException","status":400},"steps":[["task","CreateExtension","m","body"],["task","CreateExtension","p"]]}}}

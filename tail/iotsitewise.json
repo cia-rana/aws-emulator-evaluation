@@ -1,0 +1,1 @@
+{"from":250,"c":[[10,[[252,"p"]]],[11,[[252,"p"]]],[12,[[252,"p"]]]],"n":[{"id":"cloudtrail__events__iotsitewise.create-asset-model-call-reaches-the-rule-queue-as-a-cloudtrail-api-call-event","k":"b","s":["cloudtrail","eventbridge","iotsitewise"],"t":[[260,"f"]]}]}

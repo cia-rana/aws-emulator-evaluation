@@ -1,0 +1,1 @@
+{"d":{"marketplace-catalog-resource-policy-error-lifecycle-v2":{"op":"PutResourcePolicy","mm":"status","fs":2,"ts":4,"exp":{"errorCode":"<shaped-not-asserted>","status":404},"act":{"status":200},"steps":[["task","GetResourcePolicy","p"],["task","PutResourcePolicy","m","status"],["task","DeleteResourcePolicy","p"],["task","GetResourcePolicy","p"]]}}}

@@ -1,0 +1,1 @@
+{"slug":"sagemakerinferencerouterruntime","id":"com.amazonaws.sagemakerinferencerouterruntime#SageMakerInferenceRouterRuntime","name":"SageMakerInferenceRouterRuntime","units":[{"id":"sagemaker.inference-router-serves-own-endpoint-and-leaves-it-on-delete","k":"b","s":["sagemaker","sagemakerinferencerouterruntime","sagemakerruntime"],"t":[[188,"f"],[219,"p"]]}]}

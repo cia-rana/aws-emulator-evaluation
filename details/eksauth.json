@@ -1,0 +1,1 @@
+{"d":{"eksauth-token-length-floor":{"op":"AssumeRoleForPodIdentity","mm":"body","fs":1,"ts":3,"exp":{"errorCode":"<shaped-not-asserted>","status":400},"act":{"errorCode":"InvalidParameterException","status":400},"steps":[["task","AssumeRoleForPodIdentity","m","body"],["task","AssumeRoleForPodIdentity","p"],["task","AssumeRoleForPodIdentity","p"]]}}}

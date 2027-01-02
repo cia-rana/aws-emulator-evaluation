@@ -1,0 +1,1 @@
+{"d":{"sagemaker-featurestore-runtime-batch-write-record-target-store-and-ttl-out-of-model":{"op":"BatchWriteRecord","mm":"body","fs":3,"ts":3,"exp":{"errorCode":"<shaped-not-asserted>","status":400},"act":{"errorCode":"ValidationException","status":400},"steps":[["task","BatchWriteRecord","p"],["task","BatchWriteRecord","p"],["task","BatchWriteRecord","m","body"]]}}}

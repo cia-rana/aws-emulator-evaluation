@@ -1,0 +1,1 @@
+{"s":{"backup":[0,10,0],"cloudformation":[0,1,0],"deadline":[0,3,0],"elasticbeanstalk":[0,1,0],"eventbridge":[0,1,0],"lambda":[0,0,1],"s3":[0,3,0],"sfn":[0,3,0],"timestreaminfluxdb":[0,5,0]}}

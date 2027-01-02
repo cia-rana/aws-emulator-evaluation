@@ -1,0 +1,1 @@
+{"d":{"s3t-create-table-unknown-storage-class-rejected":{"op":"CreateTable","mm":"body","fs":1,"ts":2,"exp":{"errorCode":"<shaped-not-asserted>","status":400},"act":{"errorCode":"ValidationException","status":400},"steps":[["task","CreateTable","m","body"],["task","CreateTable","p"]]}}}

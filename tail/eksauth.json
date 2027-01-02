@@ -1,0 +1,1 @@
+{"from":250,"c":[],"n":[{"id":"eks-auth.pod-identity-pod-session-tags-scope-object-keys-per-pod-rejected","k":"b","s":["eksauth"],"t":[[260,"p"]]},{"id":"eksauth-token-length-floor","k":"w","s":["eksauth"],"t":[[260,"f"]],"p":"eks-auth:8"}]}

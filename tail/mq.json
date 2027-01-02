@@ -1,0 +1,1 @@
+{"from":250,"c":[[23,[[283,"p"]]],[37,[[260,"p"]]]],"n":[{"id":"cloudtrail__events__mq.create-configuration-call-reaches-the-rule-queue-as-a-cloudtrail-api-call-event","k":"b","s":["cloudtrail","eventbridge","mq"],"t":[[260,"f"]]}]}
